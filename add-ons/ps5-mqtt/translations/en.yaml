@@ -9,7 +9,13 @@ configuration:
         description: The home screen tab the tile is on.
       title:
         name: Game or app title
-        description: The tile's name exactly as the PS5 shows it.
+        description: The tile's name as the PS5 shows it, or its start.
+      title_match:
+        name: Title match
+        description: >-
+          "Starts with" opens the first tile whose name starts with the title
+          (Ratchet & Clank matches Ratchet & Clank: Rift Apart). "Exact" needs
+          the whole name.
       delay_seconds:
         name: Delay (seconds)
         description: How long to wait after the PS5 wakes before opening the app.

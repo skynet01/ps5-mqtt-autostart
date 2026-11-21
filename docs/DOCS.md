@@ -19,7 +19,8 @@ Set what opens under the add-on's **autostart** options:
 ```yaml
 autostart:
   tab: Games # Games or Media: the home tab the tile is on
-  title: "Ratchet & Clank: Rift Apart" # the tile's name as the PS5 shows it
+  title: "Ratchet & Clank" # the tile's name as the PS5 shows it, or its start
+  title_match: Starts with # or Exact: the whole name must match
   delay_seconds: 0 # wait this long after the wake (0-300)
   probe_port: 50431 # skip if the PS5 accepts a connection here; 0 = off
   skip_if_game_running: false # skip when a game is running (needs PSN)
@@ -34,6 +35,15 @@ relies on PSN presence and only works with a PSN account in `psn_accounts`.
 That's why it's off by default.
 PSN presence doesn't show homebrew; use the probe port for that. Without a PSN
 account the check only catches a game the console reports in the foreground.
+
+With `title_match: Starts with`, the first tile whose name starts with the
+title, followed by a space, punctuation or the end of the name, opens. This
+helps with long names and version numbers: `WebKit Autoloader` matches
+"WebKit Autoloader v0.8.2". The add-on's patched Reactor build (arm64 only)
+provides this; the official Reactor release only matches whole names.
+
+When a launch fails, the add-on log shows the end of Reactor's output,
+including what it read on screen.
 
 To open the app over a running game, turn `go_home_first` on and
 `skip_if_game_running` off. With `go_home_first` on alone, a detected game

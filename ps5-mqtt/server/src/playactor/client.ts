@@ -1,6 +1,6 @@
 import createDebugger from "debug"
 import path from "path"
-import sh from "shelljs"
+import { runCommand } from "./run"
 
 import type { Device } from "../redux/types"
 import { buildPassCodeArg } from "../util/pass-code"
@@ -202,8 +202,7 @@ export function createPlayactorClient({
     shelljsTimeoutMillis: number,
     onNonZeroExit?: (code: number, stderr: string) => Error | undefined,
   ): Promise<void> => {
-    const { code, stdout, stderr } = sh.exec(command, {
-      silent: true,
+    const { code, stdout, stderr } = runCommand(command, {
       timeout: shelljsTimeoutMillis,
       env: PLAYACTOR_ENV,
     })
@@ -298,8 +297,7 @@ export function createPlayactorClient({
     },
 
     async check(ip: string): Promise<Device> {
-      const { code, stdout, stderr } = sh.exec(buildCheckCommand(ip), {
-        silent: true,
+      const { code, stdout, stderr } = runCommand(buildCheckCommand(ip), {
         timeout: CHECK_SHELLJS_TIMEOUT_MS,
         env: PLAYACTOR_ENV,
       })

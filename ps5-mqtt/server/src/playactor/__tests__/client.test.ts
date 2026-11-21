@@ -1,5 +1,5 @@
 import lodash from "lodash"
-import sh from "shelljs"
+import { runCommand } from "../run"
 
 import type { Device } from "../../redux/types"
 import {
@@ -10,11 +10,11 @@ import {
   WakeUnconfirmedError,
 } from "../client"
 
-jest.mock("shelljs")
+jest.mock("../run")
 
-const mockExec = jest.mocked(sh.exec)
+const mockExec = jest.mocked(runCommand)
 
-type ExecReturn = ReturnType<typeof sh.exec>
+type ExecReturn = ReturnType<typeof runCommand>
 
 const CREDENTIAL_PATH = "/tmp/creds.json"
 const IP = "192.168.0.10"
@@ -38,7 +38,6 @@ const CHECK_CMD =
 // (see ../preload.ts); the exact path differs between ts-jest (src/) and the
 // built bundle (dist/), so only the file name is pinned here.
 const execOptions = (timeout: number) => ({
-  silent: true,
   timeout,
   env: expect.objectContaining({
     NODE_OPTIONS: expect.stringContaining("playactor-preload.js"),
@@ -419,5 +418,5 @@ function makeDevice(overrides: Partial<Device> = {}): Device {
 function execResult(
   over: Partial<{ code: number; stdout: string; stderr: string }> = {},
 ): ExecReturn {
-  return { code: 0, stdout: "", stderr: "", ...over } as unknown as ExecReturn
+  return { code: 0, stdout: "", stderr: "", ...over }
 }

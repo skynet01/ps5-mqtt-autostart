@@ -2,6 +2,9 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.21
 
 FROM debian:bookworm-slim AS reactor-runtime
 ARG TARGETARCH
+# Reactor v0.1.0 with reactor/title-prefix.patch (title_match: prefix), built by
+# reactor/build.sh for arm64. The release tarball supplies the macros and licenses.
+COPY reactor/out/reactor /tmp/reactor-patched
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libgcc-s1
 RUN set -eux; \
     case "$TARGETARCH" in \
@@ -17,6 +20,8 @@ RUN set -eux; \
       "${archive%.tar.gz}/reactor" "${archive%.tar.gz}/builtin-macros" \
       "${archive%.tar.gz}/LICENSE" "${archive%.tar.gz}/THIRD_PARTY_NOTICES.md" \
       "${archive%.tar.gz}/licenses"; \
+    # The patched build is arm64 only; amd64 keeps the release binary (exact match).
+    if [ "$TARGETARCH" = arm64 ]; then install -m 755 /tmp/reactor-patched /opt/psreactor/reactor; fi; \
     cp -L "/lib/$triplet/$loader" /opt/psreactor/ld-linux.so; \
     cp -L "/lib/$triplet/libc.so.6" "/lib/$triplet/libm.so.6" "/lib/$triplet/libgcc_s.so.1" /opt/psreactor/glibc/; \
     cp -L /usr/share/doc/libc6/copyright /opt/psreactor/licenses/debian-libc6.txt; \

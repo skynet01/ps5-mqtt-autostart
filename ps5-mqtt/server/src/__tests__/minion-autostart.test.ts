@@ -3,6 +3,7 @@ import { createServer, type AddressInfo } from "node:net"
 import type { Device } from "../redux/types"
 import {
   buildAutostartMacro,
+  describeReactorFailure,
   createMinionAutostart,
   decodePlayactorRegistrationKey,
   probePort,
@@ -113,10 +114,11 @@ describe("Minion port probe", () => {
 })
 
 describe("Autostart options", () => {
-  it("defaults to Ratchet & Clank on Games with the probe on and the game check off", () => {
+  it("defaults to a Ratchet & Clank prefix on Games with the probe on and the game check off", () => {
     expect(resolveAutostartOptions()).toEqual({
-      title: "Ratchet & Clank: Rift Apart",
+      title: "Ratchet & Clank",
       readings: [],
+      titlePrefix: true,
       tab: "games",
       probePort: 50431,
       delayMs: 0,
@@ -130,6 +132,7 @@ describe("Autostart options", () => {
       resolveAutostartOptions({
         tab: "Media",
         title: " PS5Upload Minion ",
+        title_match: "Exact",
         probe_port: 9000,
         delay_seconds: 2.5,
         skip_if_game_running: false,
@@ -138,6 +141,7 @@ describe("Autostart options", () => {
     ).toEqual({
       title: "PS5Upload Minion",
       readings: ["PS5 Upload Minion"],
+      titlePrefix: false,
       tab: "media",
       probePort: 9000,
       delayMs: 2500,
@@ -164,12 +168,17 @@ describe("Autostart options", () => {
       ),
     ).toEqual({
       action: "select_title",
-      title: "Ratchet & Clank: Rift Apart",
+      title: "Ratchet & Clank",
+      title_match: "prefix",
       max_moves: 20,
     })
 
     const media = buildAutostartMacro(
-      resolveAutostartOptions({ tab: "Media", title: "PS5Upload Minion" }),
+      resolveAutostartOptions({
+        tab: "Media",
+        title: "PS5Upload Minion",
+        title_match: "Exact",
+      }),
     )
     expect(media.steps[1]).toEqual({ action: "macro", name: "media-menu" })
     expect(media.steps).toContainEqual(
@@ -226,5 +235,20 @@ describe("Running game check", () => {
         goHomeFirst: true,
       }),
     ).toBe(false)
+  })
+})
+
+describe("Reactor failure message", () => {
+  it("keeps the end of Reactor's output on one line and redacts keys", () => {
+    const error = Object.assign(new Error("Command failed: reactor play"), {
+      stderr:
+        'session up\nkey 00112233445566778899aabb\n\nread "WebKit Autoloader v0."\nselect_title: title never shown\n',
+    })
+    expect(describeReactorFailure(error, 3)).toBe(
+      'Reactor play failed: key <redacted> | read "WebKit Autoloader v0." | select_title: title never shown',
+    )
+    expect(describeReactorFailure(new Error("boom"))).toBe(
+      "Reactor play failed: boom",
+    )
   })
 })

@@ -6,7 +6,7 @@ import path from "path"
 import createSagaMiddleware from "redux-saga"
 
 import { AppConfig, getAppConfig } from "./config"
-import { createPlayactorClient, summarizeFailure } from "./playactor/client"
+import { createPlayactorClient } from "./playactor/client"
 import { PsnAccount } from "./psn-account"
 import reducer, {
   getDeviceList,
@@ -133,7 +133,9 @@ export async function run() {
           resolveAutostartOptions(appConfig.autostart),
         ),
         (error) =>
-          logError(`Autostart on wake failed: ${summarizeFailure(error)}`),
+          logError(
+            `Autostart on wake failed: ${error instanceof Error ? error.message : String(error)}`,
+          ),
       )
     : undefined
 

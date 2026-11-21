@@ -47,8 +47,13 @@ When it's on and the console wakes, the add-on:
    and goes to the Home screen first, so it can start from inside a game.
 
 Pick the tab from a dropdown and set the title, delay, port and game options in
-the add-on's `autostart` options. The defaults open Ratchet & Clank: Rift Apart
-from the Games tab. See [the documentation](docs/DOCS.md) for the options.
+the add-on's `autostart` options. The title can match the whole tile name or
+just its start, so `Ratchet & Clank` opens Ratchet & Clank: Rift Apart, the
+default. See [the documentation](docs/DOCS.md) for the options.
+
+Starts-with matching needs a patched Reactor build, made from
+`add-ons/common/reactor/title-prefix.patch` by `add-ons/common/reactor/build.sh`
+(linux-arm64). The same change is proposed upstream.
 
 The Media path has been tested on a console with PS5Upload Minion. The Games
 path uses Reactor's default title position and hasn't been tested yet. A

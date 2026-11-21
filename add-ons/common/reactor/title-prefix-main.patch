@@ -1,0 +1,201 @@
+diff --git a/README.md b/README.md
+index 97ec3b7..c8f0f54 100644
+--- a/README.md
++++ b/README.md
+@@ -1588,6 +1588,11 @@ open the wrong app; this step looks instead. At least one matcher is needed:
+ - `readings`: other strings the OCR reader is known to produce for that title (the system
+   font's J often reads as I, for example); a reading counts as the title. Needs `title`; at
+   most 64, each 1 to 200 characters.
++- `title_match`: `"exact"` (the default) or `"prefix"`. With `"prefix"`, a reading also counts
++  when it starts with the `title` or one of its `readings` and the next character, if any, is
++  not a letter or digit: `"Ratchet & Clank"` matches "Ratchet & Clank: Rift Apart" but not
++  "Ratchet & Clanks". The walk takes the first tile that matches, so pick a start no tile
++  before it shares. Needs `title`.
+ - `image`: the name of a reference image of the title label, `NAME.png` in the `images/`
+   folder next to the saved macros (name: 1-64 of `a-z 0-9 - _`). The frame's label must match
+   it: reactor compares only the text (it takes away the background behind the label, which
+diff --git a/crates/reactor/src/macros.rs b/crates/reactor/src/macros.rs
+index 7cf51e6..0569d6e 100644
+--- a/crates/reactor/src/macros.rs
++++ b/crates/reactor/src/macros.rs
+@@ -54,7 +54,10 @@
+ //! [`DEFAULT_SELECT_CONFIRM_MS`]) both match. A frame matches when each matcher the step has
+ //! agrees: the image matches `region`, and the OCR reading of `region` (compared ignoring case
+ //! and extra whitespace, after dropping a stray last word of one or two non-digit characters)
+-//! is the `title` or one of its `readings`; a step with both needs both. A built-in macro's
++//! is the `title` or one of its `readings`; a step with both needs both. With `"title_match":
++//! "prefix"` (default `"exact"`) the reading may also start with the title or a reading, up to
++//! a character that is not a letter or digit ("Ratchet & Clank" for "Ratchet & Clank: Rift
++//! Apart"). A built-in macro's
+ //! `image` names one of the built-in images (`images/NAME.png` in [`BUILTIN_DIR`]) instead, also
+ //! when a saved macro calls it; a user's image of the same name is never used for it.
+ //! `repeat` is allowed; `name`,
+@@ -587,6 +590,8 @@ struct RawStep {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     readings: Option<Vec<String>>,
+     #[serde(default, skip_serializing_if = "Option::is_none")]
++    title_match: Option<String>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
+     region: Option<RawRegion>,
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     boxes: Option<Vec<crate::targets::TargetBox>>,
+@@ -692,6 +697,10 @@ pub struct SelectTitle {
+     pub title: Option<String>,
+     /// Other strings the OCR reader is known to produce for the title.
+     pub readings: Vec<String>,
++    /// `title_match: "prefix"`: a reading also matches when it starts with the title (or a
++    /// reading) followed by a non-alphanumeric character or its end, as in "Ratchet & Clank"
++    /// for "Ratchet & Clank: Rift Apart". Default `"exact"`.
++    pub title_prefix: bool,
+     /// The boxes the step looks at, in the 640x360 frame; always at least one.
+     pub boxes: Vec<SelectBox>,
+     /// The button pressed to move to the next tile.
+@@ -787,6 +796,11 @@ impl SelectTitle {
+     /// What the step looks for, for the UI, log lines and errors. Every matcher must agree, so
+     /// one box reads `title "Plex" with image plex`; a step with several boxes also names how
+     /// each box is matched: `title "Plex" (box 1: title, box 2: image plex-icon)`.
++    /// "title", or "title starting" for a step with `title_match: "prefix"`.
++    fn title_label(&self) -> &'static str {
++        if self.title_prefix { "title starting" } else { "title" }
++    }
++
+     pub fn what(&self) -> String {
+         if let Some(e) = &self.entries {
+             let a = e.strip;
+@@ -814,13 +828,13 @@ impl SelectTitle {
+                     format!("box {}: {}", i + 1, by.join(" + "))
+                 })
+                 .collect();
+-            let what = self.title.as_ref().map_or("the tile".to_string(), |t| format!("title {t:?}"));
++            let what = self.title.as_ref().map_or("the tile".to_string(), |t| format!("{} {t:?}", self.title_label()));
+             return format!("{what} ({})", boxes.join(", "));
+         }
+         let image = self.boxes.first().and_then(|b| b.image.as_ref());
+         match (&self.title, image) {
+-            (Some(t), Some(n)) => format!("title {t:?} with image {n}"),
+-            (Some(t), None) => format!("title {t:?}"),
++            (Some(t), Some(n)) => format!("{} {t:?} with image {n}", self.title_label()),
++            (Some(t), None) => format!("{} {t:?}", self.title_label()),
+             (None, Some(n)) => format!("image {n}"),
+             (None, None) => "the title".to_string(),
+         }
+@@ -1106,10 +1120,17 @@ fn parse_select_title(s: &RawStep, dir: Option<&Path>, builtin: bool) -> Result<
+     let max_moves = check_max_moves(max_moves)?;
+     let confirm_ms = check_confirm_ms(confirm_ms)?;
+     let count = s.count.as_ref().map(|c| check_count(c, next)).transpose()?;
++    let title_prefix = match s.title_match.as_deref() {
++        None | Some("exact") => false,
++        Some("prefix") if id.title.is_some() => true,
++        Some("prefix") => return Err("title_match prefix needs a title".into()),
++        Some(other) => return Err(format!("title_match must be exact or prefix, not {other:?}")),
++    };
+     Ok(SelectTitle {
+         target,
+         title: id.title,
+         readings: id.readings,
++        title_prefix,
+         boxes: id.boxes,
+         next,
+         max_moves,
+@@ -1128,7 +1149,7 @@ const MAX_ENTRIES: u32 = 8;
+ /// title, image, readings, region, boxes, count or target (nothing is matched against a picture
+ /// or read); `next` is unused (the presses go toward the entry), so it may not be given.
+ fn parse_entries(s: &RawStep, e: &RawEntries, builtin: bool) -> Result<SelectTitle, String> {
+-    if s.target.is_some() || s.title.is_some() || s.image.is_some() || s.readings.is_some() || s.region.is_some() || s.boxes.is_some() || s.count.is_some() || s.next.is_some() {
++    if s.target.is_some() || s.title.is_some() || s.image.is_some() || s.readings.is_some() || s.title_match.is_some() || s.region.is_some() || s.boxes.is_some() || s.count.is_some() || s.next.is_some() {
+         return Err("entries picks an entry by its place in the row: give no target, title, image, readings, region, boxes, count or next".into());
+     }
+     let r = &e.strip;
+@@ -1149,6 +1170,7 @@ fn parse_entries(s: &RawStep, e: &RawEntries, builtin: bool) -> Result<SelectTit
+         target: None,
+         title: None,
+         readings: Vec::new(),
++        title_prefix: false,
+         boxes: Vec::new(),
+         next: "right",
+         max_moves: check_max_moves(s.max_moves)?,
+@@ -1230,6 +1252,7 @@ impl Macro {
+                 || s.title.is_some()
+                 || s.image.is_some()
+                 || s.readings.is_some()
++                || s.title_match.is_some()
+                 || s.region.is_some()
+                 || s.boxes.is_some()
+                 || s.next.is_some()
+@@ -2310,6 +2333,12 @@ mod tests {
+         assert_eq!(m.steps[0].describe(), r#"select title "YouTube" with image yt (press right up to 20 times, confirm after 800 ms)"#);
+     }
+ 
++    #[test]
++    fn a_prefix_select_title_step_says_so() {
++        let m = Macro::parse(r#"{"name":"t","steps":[{"action":"select_title","title":"Ratchet & Clank","title_match":"prefix"}]}"#).unwrap();
++        assert_eq!(m.steps[0].describe(), r#"select title starting "Ratchet & Clank" (press right up to 20 times, confirm after 800 ms)"#);
++    }
++
+     #[test]
+     fn a_macro_with_select_title_needs_video() {
+         let m = Macro::parse(r#"{"name":"t","steps":[{"action":"select_title","title":"YouTube"}]}"#).unwrap();
+@@ -2323,6 +2352,8 @@ mod tests {
+         for (step, want) in [
+             (r#"{"action":"select_title"}"#, "needs title or image"),
+             (r#"{"action":"select_title","readings":["a"],"image":"x"}"#, "give title too"),
++            (r#"{"action":"select_title","image":"x","title_match":"prefix"}"#, "title_match prefix needs a title"),
++            (r#"{"action":"select_title","title":"a","title_match":"start"}"#, "title_match must be exact or prefix"),
+             (r#"{"action":"select_title","title":" "}"#, "title is empty"),
+             (r#"{"action":"select_title","title":"a","bogus":1}"#, "unknown field"),
+             (r#"{"action":"select_title","title":"a","region":{"x":0,"y":0,"w":10}}"#, "missing field"),
+diff --git a/crates/reactor/src/runner.rs b/crates/reactor/src/runner.rs
+index c803390..06c49b8 100644
+--- a/crates/reactor/src/runner.rs
++++ b/crates/reactor/src/runner.rs
+@@ -370,10 +370,17 @@ pub fn reading_matches(step: &SelectTitle, reading: &str) -> bool {
+     let trimmed = without_stray_token(&got);
+     std::iter::once(title).chain(&step.readings).any(|w| {
+         let w = normalize_title(w);
+-        w == got || trimmed == Some(w.as_str())
++        w == got || trimmed == Some(w.as_str()) || (step.title_prefix && starts_with_words(&got, &w))
+     })
+ }
+ 
++/// Whether `got` starts with `want` and the next character, if any, is not a letter or digit
++/// (so "ratchet & clank" starts "ratchet & clank: rift apart" but not "ratchet & clanks").
++fn starts_with_words(got: &str, want: &str) -> bool {
++    !want.is_empty()
++        && got.strip_prefix(want).is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphanumeric()))
++}
++
+ /// What one box of a frame shows against its matchers (see [`look_at_frame`]).
+ #[derive(Debug, Default, PartialEq)]
+ pub struct BoxLook {
+@@ -3040,6 +3047,19 @@ mod tests {
+         assert!(!reading_matches(&single, "A"), "a lone token is not a title plus a stray one");
+     }
+ 
++    #[test]
++    fn reading_matches_a_title_prefix_only_when_asked_and_on_a_word_boundary() {
++        let exact = select_step_with(r#""title":"Ratchet & Clank""#);
++        assert!(!reading_matches(&exact, "Ratchet & Clank: Rift Apart"));
++        let prefix = select_step_with(r#""title":"Ratchet & Clank","title_match":"prefix""#);
++        for ok in ["Ratchet & Clank: Rift Apart", "ratchet  & clank", "Ratchet & Clank - Rift Apart"] {
++            assert!(reading_matches(&prefix, ok), "{ok:?}");
++        }
++        for no in ["Ratchet & Clanks", "Ratchet", "Clank: Rift Apart", ""] {
++            assert!(!reading_matches(&prefix, no), "{no:?}");
++        }
++    }
++
+     #[test]
+     fn no_two_fixture_titles_match_each_others_readings() {
+         // Every small label in tests/fixtures/title/README.md, each read clean and with a stray token.
+diff --git a/crates/reactor/src/targets.rs b/crates/reactor/src/targets.rs
+index be250c7..86b7c46 100644
+--- a/crates/reactor/src/targets.rs
++++ b/crates/reactor/src/targets.rs
+@@ -122,6 +122,7 @@ impl Target {
+             target: name.map(str::to_string),
+             title: id.title,
+             readings: id.readings,
++            title_prefix: false,
+             boxes: id.boxes,
+             next: macros::check_next(self.next.as_deref())?,
+             max_moves: macros::check_max_moves(self.max_moves)?,

@@ -31,7 +31,8 @@ options:
   psn_accounts: []
   autostart:
     tab: Games
-    title: "Ratchet & Clank: Rift Apart"
+    title: "Ratchet & Clank"
+    title_match: Starts with
     delay_seconds: 0
     probe_port: 50431
     skip_if_game_running: false
@@ -59,6 +60,7 @@ schema:
   autostart:
     tab: list(Games|Media)
     title: str
+    title_match: list(Starts with|Exact)
     delay_seconds: int(0,300)
     probe_port: int(0,65535)
     skip_if_game_running: bool

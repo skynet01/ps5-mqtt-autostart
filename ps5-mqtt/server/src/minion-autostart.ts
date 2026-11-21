@@ -17,6 +17,8 @@ export type AutostartTab = "games" | "media"
 export interface AutostartOptions {
   title: string
   readings: string[]
+  // Match tiles whose name starts with the title (needs the patched Reactor).
+  titlePrefix: boolean
   tab: AutostartTab
   // Skip the probe when undefined.
   probePort?: number
@@ -28,6 +30,7 @@ export interface AutostartOptions {
 export interface RawAutostartOptions {
   title?: string
   title_readings?: string[]
+  title_match?: string
   tab?: string
   probe_port?: number
   delay_seconds?: number
@@ -41,8 +44,9 @@ const KNOWN_READINGS: Record<string, string[]> = {
 }
 
 export const DEFAULT_AUTOSTART: AutostartOptions = {
-  title: "Ratchet & Clank: Rift Apart",
+  title: "Ratchet & Clank",
   readings: [],
+  titlePrefix: true,
   tab: "games",
   probePort: 50431,
   delayMs: 0,
@@ -75,9 +79,14 @@ export function resolveAutostartOptions(
   const seconds = raw.delay_seconds ?? 0
   const delayMs =
     Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0
+  const match = raw.title_match?.toLowerCase()
   return {
     title,
     readings,
+    titlePrefix:
+      match === undefined
+        ? DEFAULT_AUTOSTART.titlePrefix
+        : match.startsWith("starts") || match === "prefix",
     tab,
     probePort,
     delayMs,
@@ -92,6 +101,7 @@ export function resolveAutostartOptions(
 export function buildAutostartMacro({
   title,
   readings,
+  titlePrefix,
   tab,
   goHomeFirst,
 }: AutostartOptions) {
@@ -99,6 +109,7 @@ export function buildAutostartMacro({
     action: "select_title",
     title,
     ...(readings.length ? { readings } : {}),
+    ...(titlePrefix ? { title_match: "prefix" } : {}),
     ...(tab === "media" ? { region: { x: 55, y: 237, w: 240, h: 26 } } : {}),
     max_moves: 20,
   }
@@ -168,6 +179,20 @@ export function probePort(
       finish(error.code === "ECONNREFUSED" ? "closed" : "unknown"),
     )
   })
+}
+
+// One line with the end of Reactor's output (what OCR read, which step failed),
+// with anything that looks like a key redacted.
+export function describeReactorFailure(error: unknown, lines = 8) {
+  const { stderr, message } = error as { stderr?: string; message?: string }
+  const tail = (stderr ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-lines)
+    .join(" | ")
+    .replace(/\b[0-9a-fA-F]{16,}\b/g, "<redacted>")
+  return `Reactor play failed: ${tail || message || "no output"}`.slice(0, 1500)
 }
 
 export function decodePlayactorRegistrationKey(encoded?: string) {
@@ -319,6 +344,8 @@ export function createMinionLauncher(
       if (stillEnabled()) {
         await execute(reactor, ["play", macro, "--config", config], {
           timeout: 90_000,
+        }).catch((error: unknown) => {
+          throw new Error(describeReactorFailure(error))
         })
         debug("Opened %s on %s", options.title, device.name)
       }
