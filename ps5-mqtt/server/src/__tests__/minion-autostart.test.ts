@@ -10,6 +10,7 @@ import {
   resolveAutostartOptions,
   runningGame,
   shouldSkipForGame,
+  STARTUP_GRACE_MS,
 } from "../minion-autostart"
 
 const consoleDevice: Device = {
@@ -80,6 +81,38 @@ describe("PS5Upload Minion at wake", () => {
       expect(stillEnabled()).toBe(false)
     },
   )
+
+  it("treats a console first seen awake after start-up as a wake", () => {
+    let clock = 1_000
+    const launch = jest
+      .fn<
+        (
+          device: Device,
+          stillEnabled: () => boolean,
+          current: () => Device,
+        ) => Promise<void>
+      >()
+      .mockResolvedValue(undefined)
+    const auto = createMinionAutostart(launch, jest.fn(), () => clock)
+    auto.setEnabled(consoleDevice.id, true)
+    const other = { ...consoleDevice, id: "112233445566" }
+    auto.setEnabled(other.id, true)
+
+    // Already on when the add-on started: not a wake.
+    auto.observe([consoleDevice])
+    expect(launch).not.toHaveBeenCalled()
+
+    // Came online (from rest, off the network) after start-up: a wake, once.
+    clock += STARTUP_GRACE_MS
+    auto.observe([consoleDevice, other])
+    auto.observe([consoleDevice, other])
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(launch).toHaveBeenCalledWith(
+      other,
+      expect.any(Function),
+      expect.any(Function),
+    )
+  })
 
   it("does not launch for a PS4 or when the toggle is first enabled", () => {
     const launch = jest.fn(async () => {})

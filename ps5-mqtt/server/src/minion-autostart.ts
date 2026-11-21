@@ -203,10 +203,17 @@ export function decodePlayactorRegistrationKey(encoded?: string) {
   return /^[a-f\d]{1,16}$/i.test(key) ? key : undefined
 }
 
+// A console first seen awake this long after start-up came online while the
+// add-on was running (in rest mode it drops off the network, so the add-on
+// never saw it asleep). One seen sooner was already on when the add-on started.
+export const STARTUP_GRACE_MS = 30_000
+
 export function createMinionAutostart(
   launch: Launch,
   reportError: (error: unknown) => void,
+  now: () => number = Date.now,
 ) {
+  const startedAt = now()
   const enabled = new Map<string, symbol>()
   const awake = new Map<string, boolean>()
   const running = new Set<string>()
@@ -230,7 +237,10 @@ export function createMinionAutostart(
         const isAwake = device.available && device.status === "AWAKE"
         awake.set(id, isAwake)
         const optIn = enabled.get(id)
-        if (isAwake && wasAwake === false && optIn && !running.has(id)) {
+        const woke =
+          wasAwake === false ||
+          (wasAwake === undefined && now() - startedAt >= STARTUP_GRACE_MS)
+        if (isAwake && woke && optIn && !running.has(id)) {
           const stillEnabled = () =>
             enabled.get(id) === optIn && awake.get(id) === true
           running.add(id)
