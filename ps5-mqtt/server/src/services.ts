@@ -21,4 +21,5 @@ export interface Settings {
   deviceDiscoveryBroadcastAddress?: string
 
   discoveryTopic: string
+  minionAutostart?: boolean
 }

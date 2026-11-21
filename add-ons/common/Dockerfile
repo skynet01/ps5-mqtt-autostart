@@ -1,8 +1,37 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.21
+
+FROM debian:bookworm-slim AS reactor-runtime
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libgcc-s1
+RUN set -eux; \
+    case "$TARGETARCH" in \
+      amd64) reactor_arch=x86_64; triplet=x86_64-linux-gnu; loader=ld-linux-x86-64.so.2; checksum=6c0cf800057b77275444c3bdc80f958e8ec674dc57004befe4759bfdc7b2d632 ;; \
+      arm64) reactor_arch=arm64; triplet=aarch64-linux-gnu; loader=ld-linux-aarch64.so.1; checksum=2ee37a4b57a9a0f78951b44baf3ed15bfe26a984c3928c91524a6e5352c911ce ;; \
+      *) exit 1 ;; \
+    esac; \
+    archive="reactor-v0.1.0-linux-${reactor_arch}.tar.gz"; \
+    curl -fsSL --retry 3 "https://gitlab.com/api/v4/projects/88982436/packages/generic/reactor/v0.1.0/$archive" -o "/tmp/$archive"; \
+    echo "$checksum  /tmp/$archive" | sha256sum -c -; \
+    mkdir -p /opt/psreactor/glibc; \
+    tar -xzf "/tmp/$archive" -C /opt/psreactor --strip-components=1 \
+      "${archive%.tar.gz}/reactor" "${archive%.tar.gz}/builtin-macros" \
+      "${archive%.tar.gz}/LICENSE" "${archive%.tar.gz}/THIRD_PARTY_NOTICES.md" \
+      "${archive%.tar.gz}/licenses"; \
+    cp -L "/lib/$triplet/$loader" /opt/psreactor/ld-linux.so; \
+    cp -L "/lib/$triplet/libc.so.6" "/lib/$triplet/libm.so.6" "/lib/$triplet/libgcc_s.so.1" /opt/psreactor/glibc/; \
+    cp -L /usr/share/doc/libc6/copyright /opt/psreactor/licenses/debian-libc6.txt; \
+    cp -L /usr/share/doc/libgcc-s1/copyright /opt/psreactor/licenses/debian-libgcc-s1.txt; \
+    printf '%s\n' '#!/bin/sh' 'exec /opt/psreactor/ld-linux.so --library-path /opt/psreactor/glibc /opt/psreactor/reactor "$@"' > /opt/psreactor/launch; \
+    chmod 755 /opt/psreactor/launch
+
 FROM $BUILD_FROM
 
 ENV LANG=C.UTF-8
 ARG BUILD_VERSION
+
+COPY --from=reactor-runtime /opt/psreactor /opt/psreactor
+ENV PS5_MQTT_REACTOR_PATH=/opt/psreactor/launch
+RUN /opt/psreactor/launch --version && /opt/psreactor/launch macros show media-menu >/dev/null
 
 RUN apk add --no-cache --virtual .build-dependencies \
     make gcc g++ linux-headers udev git python3 && \

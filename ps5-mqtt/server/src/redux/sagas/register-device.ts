@@ -8,7 +8,8 @@ import type { RegisterDeviceAction } from "../types"
 
 function* registerDevice({ payload: device }: RegisterDeviceAction) {
   const mqtt: MQTT.AsyncClient = yield getContext(MQTT_CLIENT)
-  const { discoveryTopic }: Settings = yield getContext(SETTINGS)
+  const { discoveryTopic, minionAutostart }: Settings =
+    yield getContext(SETTINGS)
 
   const deviceConfig = HaMqtt.getMqttDeviceConfig(device)
 
@@ -71,6 +72,28 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
     }),
     { qos: 1, retain: true },
   )
+
+  if (minionAutostart && device.type === "PS5") {
+    const topic = `ps5-mqtt/${device.id}/set/minion_autostart`
+    yield call(() =>
+      mqtt.publish(
+        `${discoveryTopic}/switch/${device.id}/minion_autostart/config`,
+        JSON.stringify({
+          name: "Open PS5Upload Minion on wake",
+          unique_id: `${device.id}_minion_autostart_ps5mqtt`,
+          entity_category: "config",
+          icon: "mdi:gamepad-variant",
+          command_topic: topic,
+          state_topic: topic,
+          optimistic: true,
+          retain: true,
+          qos: 1,
+          device: deviceConfig,
+        }),
+        { qos: 1, retain: true },
+      ),
+    )
+  }
 
   yield put(addDevice(device))
 

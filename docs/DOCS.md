@@ -1,5 +1,18 @@
 # Configuration
 
+## Open PS5Upload Minion on wake
+
+Open your PS5 device in Home Assistant and turn on **Open PS5Upload Minion on wake**
+under Configuration. Autostart is disabled until you turn on the switch.
+Turning it on while the console is awake applies to its next wake.
+
+As soon as the PS5 reports it is awake with a clear foreground, PS5 MQTT uses
+the console's existing Remote Play registration to go to Media and find the
+PS5Upload Minion tile by name. Minion needs to be installed and
+available on the console. A Remote Play session can interrupt a controller
+signed in to the same profile. The add-on includes
+[Reactor 0.1.0](https://gitlab.com/psreactor/core/-/tree/v0.1.0) for this step.
+
 ## Example Configuration
 
 ```yaml

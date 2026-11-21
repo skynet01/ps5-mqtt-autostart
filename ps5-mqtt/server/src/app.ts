@@ -6,9 +6,10 @@ import path from "path"
 import createSagaMiddleware from "redux-saga"
 
 import { AppConfig, getAppConfig } from "./config"
-import { createPlayactorClient } from "./playactor/client"
+import { createPlayactorClient, summarizeFailure } from "./playactor/client"
 import { PsnAccount } from "./psn-account"
 import reducer, {
+  getDeviceList,
   getDeviceRegistry,
   pollDevices,
   pollDiscovery,
@@ -22,6 +23,7 @@ import reducer, {
 import { Dispatch, SwitchStatus } from "./redux/types"
 import { MQTT_CLIENT, PLAYACTOR_CLIENT, Settings, SETTINGS } from "./services"
 import { registerShutdownHandlers } from "./shutdown"
+import { createMinionAutostart, createMinionLauncher } from "./minion-autostart"
 import { createErrorLogger } from "./util/error-logger"
 import { setupWebserver } from "./web-server"
 
@@ -114,7 +116,23 @@ export async function run() {
       appConfig.device_discovery_broadcast_address,
 
     discoveryTopic: appConfig.mqtt.discovery_topic,
+    minionAutostart: Boolean(process.env.PS5_MQTT_REACTOR_PATH),
   }
+
+  const reactorPath = process.env.PS5_MQTT_REACTOR_PATH
+  const autostart = reactorPath
+    ? createMinionAutostart(
+        createMinionLauncher(
+          reactorPath,
+          settings.credentialStoragePath,
+          settings.loginPasscode,
+        ),
+        (error) =>
+          logError(
+            `PS5Upload Minion startup failed: ${summarizeFailure(error)}`,
+          ),
+      )
+    : undefined
 
   const playactorClient = createPlayactorClient({
     credentialStoragePath: settings.credentialStoragePath,
@@ -141,6 +159,7 @@ export async function run() {
     })
     store.subscribe(() => {
       debugState(JSON.stringify(store.getState(), null, 2))
+      autostart?.observe(getDeviceList(store.getState()))
     })
     sagaMiddleware.run(saga)
 
@@ -185,10 +204,18 @@ export async function run() {
           return
         }
         const [, deviceId, deviceProperty] = matches
+        const data = payload.toString()
+        if (
+          deviceProperty === "minion_autostart" &&
+          /^[a-f\d]{12}$/i.test(deviceId) &&
+          (data === "ON" || data === "OFF")
+        ) {
+          autostart?.setEnabled(deviceId, data === "ON")
+          return
+        }
         const devices = getDeviceRegistry(store.getState())
         const device = devices[deviceId]
         if (device !== undefined && deviceProperty === "power") {
-          const data = payload.toString()
           store.dispatch(setPowerMode(device, data as SwitchStatus))
         }
       }
