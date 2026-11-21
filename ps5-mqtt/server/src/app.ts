@@ -124,20 +124,24 @@ export async function run() {
   }
 
   const reactorPath = process.env.PS5_MQTT_REACTOR_PATH
-  const autostart = reactorPath
-    ? createMinionAutostart(
-        createMinionLauncher(
-          reactorPath,
-          settings.credentialStoragePath,
-          settings.loginPasscode,
-          resolveAutostartOptions(appConfig.autostart),
-        ),
-        (error) =>
-          logError(
-            `Autostart on wake failed: ${error instanceof Error ? error.message : String(error)}`,
+  const autostartOptions = resolveAutostartOptions(appConfig.autostart)
+  const autostart =
+    reactorPath && autostartOptions.enabled
+      ? createMinionAutostart(
+          createMinionLauncher(
+            reactorPath,
+            settings.credentialStoragePath,
+            settings.loginPasscode,
+            autostartOptions,
           ),
-      )
-    : undefined
+          (error) =>
+            logError(
+              `Autostart on wake failed: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          Date.now,
+          true,
+        )
+      : undefined
 
   const playactorClient = createPlayactorClient({
     credentialStoragePath: settings.credentialStoragePath,
@@ -210,14 +214,8 @@ export async function run() {
         }
         const [, deviceId, deviceProperty] = matches
         const data = payload.toString()
-        if (
-          deviceProperty === "minion_autostart" &&
-          /^[a-f\d]{12}$/i.test(deviceId) &&
-          (data === "ON" || data === "OFF")
-        ) {
-          autostart?.setEnabled(deviceId, data === "ON")
-          return
-        }
+        // The retired autostart switch; its retained topic is being cleared.
+        if (deviceProperty === "minion_autostart") return
         const devices = getDeviceRegistry(store.getState())
         const device = devices[deviceId]
         if (device !== undefined && deviceProperty === "power") {

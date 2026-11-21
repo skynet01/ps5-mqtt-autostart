@@ -30,8 +30,7 @@ This fork of [FunkeyFlo/ps5-mqtt](https://github.com/FunkeyFlo/ps5-mqtt) opens
 a game or app on the PS5 when the console wakes up. Everything else works the
 same as upstream.
 
-Each PS5 gets an **Open PS5Upload Minion on wake** switch under Configuration.
-When it's on and the console wakes, the add-on:
+When a PS5 wakes and autostart is enabled in the add-on options, the add-on:
 
 1. Waits for the configured delay.
 2. Checks that the console is awake and that no game is running. Background

@@ -1,10 +1,10 @@
 # Configuration
 
-## Open PS5Upload Minion on wake
+## Open a game or app on wake
 
-Open your PS5 device in Home Assistant and turn on **Open PS5Upload Minion on wake**
-under Configuration. Autostart is disabled until you turn on the switch.
-Turning it on while the console is awake applies to its next wake.
+Autostart is set in the add-on's **autostart** options and applies to every
+PS5 the add-on finds. Turn it off with `enabled: false`. A console that is
+already on when the add-on starts isn't treated as a wake.
 
 When the PS5 wakes, PS5 MQTT waits for the configured delay. It then checks
 that the console is awake, that no game is running and that the probe port is
@@ -18,6 +18,7 @@ Set what opens under the add-on's **autostart** options:
 
 ```yaml
 autostart:
+  enabled: true # autostart on or off for every PS5
   tab: Games # Games or Media: the home tab the tile is on
   title: "Ratchet & Clank" # the tile's name as the PS5 shows it, or its start
   title_match: Starts with # or Exact: the whole name must match

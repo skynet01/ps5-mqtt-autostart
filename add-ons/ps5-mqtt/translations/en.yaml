@@ -1,9 +1,11 @@
 configuration:
   autostart:
     name: Open an app on wake
-    description: >-
-      Used when a PS5's "Open PS5Upload Minion on wake" switch is on.
+    description: Opens a game or app on the PS5 each time it wakes.
     fields:
+      enabled:
+        name: Enabled
+        description: Turn autostart on or off for every PS5.
       tab:
         name: Home tab
         description: The home screen tab the tile is on.

@@ -30,6 +30,7 @@ options:
   include_ps4_devices: false
   psn_accounts: []
   autostart:
+    enabled: true
     tab: Games
     title: "Ratchet & Clank"
     title_match: Starts with
@@ -58,6 +59,7 @@ schema:
   include_ps4_devices: bool
   login_passcode: str?
   autostart:
+    enabled: bool
     tab: list(Games|Media)
     title: str
     title_match: list(Starts with|Exact)

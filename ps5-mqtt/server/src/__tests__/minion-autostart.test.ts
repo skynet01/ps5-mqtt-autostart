@@ -114,6 +114,22 @@ describe("PS5Upload Minion at wake", () => {
     )
   })
 
+  it("enables every PS5 it sees when autostart is on in the options", () => {
+    const launch = jest
+      .fn<
+        (
+          device: Device,
+          stillEnabled: () => boolean,
+          current: () => Device,
+        ) => Promise<void>
+      >()
+      .mockResolvedValue(undefined)
+    const auto = createMinionAutostart(launch, jest.fn(), Date.now, true)
+    auto.observe([{ ...consoleDevice, status: "STANDBY" }])
+    auto.observe([consoleDevice])
+    expect(launch).toHaveBeenCalledTimes(1)
+  })
+
   it("does not launch for a PS4 or when the toggle is first enabled", () => {
     const launch = jest.fn(async () => {})
     const auto = createMinionAutostart(launch, jest.fn())
@@ -149,6 +165,7 @@ describe("Minion port probe", () => {
 describe("Autostart options", () => {
   it("defaults to a Ratchet & Clank prefix on Games with the probe on and the game check off", () => {
     expect(resolveAutostartOptions()).toEqual({
+      enabled: true,
       title: "Ratchet & Clank",
       readings: [],
       titlePrefix: true,
@@ -164,6 +181,7 @@ describe("Autostart options", () => {
     expect(
       resolveAutostartOptions({
         tab: "Media",
+        enabled: false,
         title: " PS5Upload Minion ",
         title_match: "Exact",
         probe_port: 9000,
@@ -172,6 +190,7 @@ describe("Autostart options", () => {
         go_home_first: true,
       }),
     ).toEqual({
+      enabled: false,
       title: "PS5Upload Minion",
       readings: ["PS5 Upload Minion"],
       titlePrefix: false,

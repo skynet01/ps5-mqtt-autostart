@@ -73,26 +73,15 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
     { qos: 1, retain: true },
   )
 
+  // Autostart is configured in the add-on options now. Remove the old
+  // per-console switch (and its retained command) from Home Assistant.
   if (minionAutostart && device.type === "PS5") {
-    const topic = `ps5-mqtt/${device.id}/set/minion_autostart`
-    yield call(() =>
-      mqtt.publish(
-        `${discoveryTopic}/switch/${device.id}/minion_autostart/config`,
-        JSON.stringify({
-          name: "Open PS5Upload Minion on wake",
-          unique_id: `${device.id}_minion_autostart_ps5mqtt`,
-          entity_category: "config",
-          icon: "mdi:gamepad-variant",
-          command_topic: topic,
-          state_topic: topic,
-          optimistic: true,
-          retain: true,
-          qos: 1,
-          device: deviceConfig,
-        }),
-        { qos: 1, retain: true },
-      ),
-    )
+    for (const topic of [
+      `${discoveryTopic}/switch/${device.id}/minion_autostart/config`,
+      `ps5-mqtt/${device.id}/set/minion_autostart`,
+    ]) {
+      yield call(() => mqtt.publish(topic, "", { qos: 1, retain: true }))
+    }
   }
 
   yield put(addDevice(device))

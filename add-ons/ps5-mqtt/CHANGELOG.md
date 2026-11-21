@@ -1,17 +1,20 @@
 ## 1.9.3 - 2026-11-16
 
 ## What’s changed
+
 - fix(server): let playactor wake time out on its own @piotr-dziubecki (#711)
 - fix(server): retry standby when playactor is killed by the timeout @andrew-codes (#713)
 
 ## 1.9.2 - 2026-11-15
 
 ## What’s changed
+
 - fix(server): reap orphaned playactor checks in the standalone image @piotr-dziubecki (#710)
 
 ## 1.9.0 - 2026-11-10
 
 ## What’s changed
+
 - feat(server): publish PSN account online status, last online and platform @andrew-codes (#705)
 - fix(server): keep PSN presence when game title fields are missing @andrew-codes (#707)
 - fix(server): retry PS5 standby on control session 403 and recheck after unconfirmed wake @andrew-codes (#706)
@@ -19,16 +22,19 @@
 ## 1.8.2 - 2026-11-10
 
 ## What’s changed
+
 - fix(server): use takeEvery for per-device sagas and support comma-separated discovery targets @nertwork (#704)
 
 ## 1.8.1 - 2026-11-04
 
 ## What’s changed
+
 - fix: resolve high and critical dependabot alerts in lockfile @andrew-codes (#700)
 
 ## 1.8.0 - 2026-10-31
 
 ## What’s changed
+
 - fix: bump Node.js to patched 24.22.1 and pin patched floor in images @andrew-codes (#698)
 
 ## ⬆️ Dependency updates
@@ -42,26 +48,31 @@
 ## 1.7.5 - 2026-10-16
 
 ## What’s changed
+
 - fix(server): stop discovery stacking message listeners on the shared UDP socket @andrew-codes (#693)
 
 ## 1.7.4 - 2026-10-08
 
 ## What’s changed
+
 - fix: update GitHub link in header to point to the correct repository @ShanuDey (#688)
 
 ## 1.7.3 - 2026-09-29
 
 ## What’s changed
+
 - fix(server): exit cleanly on SIGTERM so stopping the add-on is not reported as an error @andrew-codes (#687)
 
 ## 1.7.2 - 2026-09-27
 
 ## What’s changed
+
 - fix(playactor): reach every attached subnet during PS5 discovery @andrew-codes (#683)
 
 ## 1.7.0 - 2026-08-17
 
 ## What’s changed
+
 - Fix power off (standby) reliability by detecting playactor timeout-kills @andrew-codes (#676)
 
 ## ⬆️ Dependency updates
@@ -72,6 +83,7 @@
 ## 1.6.0 - 2026-07-23
 
 ## What’s changed
+
 - improved e2e release confidence @andrew-codes (#667)
 - feat(server): persist PSN OAuth tokens to disk so NPSSO only needs renewing after long downtime @wizardmelon (#665)
 
@@ -83,6 +95,7 @@
 ## 1.5.0 - 2026-07-20
 
 ## What’s changed
+
 - chore: better logging around missing configuration @andrew-codes (#653)
 - chore(ci): unify HA add-on image name, drop PR tags for it @andrew-codes (#654)
 - feat: add optional login_passcode for passcode-protected profiles @bayan9 (#663)
@@ -94,6 +107,7 @@
 ## 1.4.1 - 2026-07-14
 
 ## What’s changed
+
 - fix: removal of intermediate packages @andrew-codes (#650)
 - chore(ci): GH release is the trigger for a release @andrew-codes (#651)
 
@@ -246,13 +260,14 @@ You can find the ID of your PlayStation device by:
 Matching PSN account activity to consoles is now supported.
 
 The add-on will create a new `sensor.my_playstation_activity` sensor that tells you which app/game is being used on the console! Both entities, `activity` and `power`, will now include the following attributes:
-| Attribute | Description |
-| -- | -- |
-| `Players` | A list of players active on the device |
+
+| Attribute                 | Description                                                                |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `Players`                 | A list of players active on the device                                     |
 | `Activity` / sensor.state | `idle`, `playing` or `none`; indicating the kind of activity on the device |
-| `Title Name` | A user-friendly name of the Playstation App / Game currently in use. |
-| `Title Image` | A `url` referring to the official box-art. |
-| `Title ID` | unique code for the Playstation App / Game currently in use. |
+| `Title Name`              | A user-friendly name of the Playstation App / Game currently in use.       |
+| `Title Image`             | A `url` referring to the official box-art.                                 |
+| `Title ID`                | unique code for the Playstation App / Game currently in use.               |
 
 Take a look at the [documentation](https://github.com/FunkeyFlo/ps5-mqtt/blob/main/add-ons/ps5-mqtt-edge/DOCS.md#psn_accounts-optional-multiple) to see how to configure the add on for tracking PSN accounts and how to acquire the required information.
 

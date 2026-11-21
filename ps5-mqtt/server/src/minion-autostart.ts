@@ -15,6 +15,7 @@ const debug = createDebugger("@ha:ps5:minion")
 export type AutostartTab = "games" | "media"
 
 export interface AutostartOptions {
+  enabled: boolean
   title: string
   readings: string[]
   // Match tiles whose name starts with the title (needs the patched Reactor).
@@ -28,6 +29,7 @@ export interface AutostartOptions {
 }
 
 export interface RawAutostartOptions {
+  enabled?: boolean
   title?: string
   title_readings?: string[]
   title_match?: string
@@ -44,6 +46,7 @@ const KNOWN_READINGS: Record<string, string[]> = {
 }
 
 export const DEFAULT_AUTOSTART: AutostartOptions = {
+  enabled: true,
   title: "Ratchet & Clank",
   readings: [],
   titlePrefix: true,
@@ -81,6 +84,7 @@ export function resolveAutostartOptions(
     Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0
   const match = raw.title_match?.toLowerCase()
   return {
+    enabled: raw.enabled ?? DEFAULT_AUTOSTART.enabled,
     title,
     readings,
     titlePrefix:
@@ -212,6 +216,8 @@ export function createMinionAutostart(
   launch: Launch,
   reportError: (error: unknown) => void,
   now: () => number = Date.now,
+  // Enable every PS5 as it is seen (autostart is on in the add-on options).
+  enableAll = false,
 ) {
   const startedAt = now()
   const enabled = new Map<string, symbol>()
@@ -233,6 +239,7 @@ export function createMinionAutostart(
 
         const { id } = device
         latest.set(id, device)
+        if (enableAll && !enabled.has(id)) enabled.set(id, Symbol())
         const wasAwake = awake.get(id)
         const isAwake = device.available && device.status === "AWAKE"
         awake.set(id, isAwake)
