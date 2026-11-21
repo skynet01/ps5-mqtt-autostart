@@ -1,8 +1,14 @@
 import { describe, expect, it, jest } from "@jest/globals"
+import { createServer, type AddressInfo } from "node:net"
 import type { Device } from "../redux/types"
 import {
+  buildAutostartMacro,
   createMinionAutostart,
   decodePlayactorRegistrationKey,
+  probePort,
+  resolveAutostartOptions,
+  runningGame,
+  shouldSkipForGame,
 } from "../minion-autostart"
 
 const consoleDevice: Device = {
@@ -27,7 +33,13 @@ describe("PS5Upload Minion at wake", () => {
 
   it("launches immediately once the enabled console is detected awake", () => {
     const launch = jest
-      .fn<(device: Device, stillEnabled: () => boolean) => Promise<void>>()
+      .fn<
+        (
+          device: Device,
+          stillEnabled: () => boolean,
+          current: () => Device,
+        ) => Promise<void>
+      >()
       .mockResolvedValue(undefined)
     const auto = createMinionAutostart(launch, jest.fn())
     auto.setEnabled(consoleDevice.id, true)
@@ -38,7 +50,11 @@ describe("PS5Upload Minion at wake", () => {
     auto.observe([consoleDevice])
     auto.observe([consoleDevice])
     expect(launch).toHaveBeenCalledTimes(1)
-    expect(launch).toHaveBeenCalledWith(consoleDevice, expect.any(Function))
+    expect(launch).toHaveBeenCalledWith(
+      consoleDevice,
+      expect.any(Function),
+      expect.any(Function),
+    )
   })
 
   it.each(["disabled", "standby"])(
@@ -76,5 +92,139 @@ describe("PS5Upload Minion at wake", () => {
     auto.observe([consoleDevice])
     auto.setEnabled(consoleDevice.id, true)
     expect(launch).not.toHaveBeenCalled()
+  })
+})
+
+describe("Minion port probe", () => {
+  it("reports open while a listener accepts and closed once it refuses", async () => {
+    const server = createServer((socket) => socket.destroy())
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const { port } = server.address() as AddressInfo
+
+    await expect(probePort("127.0.0.1", port, 1_000)).resolves.toBe("open")
+
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await expect(probePort("127.0.0.1", port, 1_000)).resolves.toBe("closed")
+  })
+
+  it("reports unknown when the host never answers", async () => {
+    await expect(probePort("192.0.2.1", 50431, 200)).resolves.toBe("unknown")
+  })
+})
+
+describe("Autostart options", () => {
+  it("defaults to Ratchet & Clank on Games with the probe on and the game check off", () => {
+    expect(resolveAutostartOptions()).toEqual({
+      title: "Ratchet & Clank: Rift Apart",
+      readings: [],
+      tab: "games",
+      probePort: 50431,
+      delayMs: 0,
+      skipIfGameRunning: false,
+      goHomeFirst: false,
+    })
+  })
+
+  it("reads the dropdown tab, title, port, delay and game options", () => {
+    expect(
+      resolveAutostartOptions({
+        tab: "Media",
+        title: " PS5Upload Minion ",
+        probe_port: 9000,
+        delay_seconds: 2.5,
+        skip_if_game_running: false,
+        go_home_first: true,
+      }),
+    ).toEqual({
+      title: "PS5Upload Minion",
+      readings: ["PS5 Upload Minion"],
+      tab: "media",
+      probePort: 9000,
+      delayMs: 2500,
+      skipIfGameRunning: false,
+      goHomeFirst: true,
+    })
+  })
+
+  it("turns the probe off for port 0 and ignores a negative delay", () => {
+    const options = resolveAutostartOptions({
+      probe_port: 0,
+      delay_seconds: -3,
+    })
+    expect(options.probePort).toBeUndefined()
+    expect(options.delayMs).toBe(0)
+  })
+
+  it("opens the chosen tab and uses that tab's title region", () => {
+    const games = buildAutostartMacro(resolveAutostartOptions())
+    expect(games.steps[1]).toEqual({ action: "macro", name: "games-menu" })
+    expect(
+      games.steps.find(
+        (step) => "action" in step && step.action === "select_title",
+      ),
+    ).toEqual({
+      action: "select_title",
+      title: "Ratchet & Clank: Rift Apart",
+      max_moves: 20,
+    })
+
+    const media = buildAutostartMacro(
+      resolveAutostartOptions({ tab: "Media", title: "PS5Upload Minion" }),
+    )
+    expect(media.steps[1]).toEqual({ action: "macro", name: "media-menu" })
+    expect(media.steps).toContainEqual(
+      expect.objectContaining({
+        action: "select_title",
+        title: "PS5Upload Minion",
+        readings: ["PS5 Upload Minion"],
+        region: { x: 55, y: 237, w: 240, h: 26 },
+      }),
+    )
+  })
+
+  it("presses PS then goes Home before the menu when go home first is on", () => {
+    const macro = buildAutostartMacro(
+      resolveAutostartOptions({ go_home_first: true }),
+    )
+    expect(macro.steps.slice(0, 3)).toEqual([
+      { button: "ps", hold_ms: 150, wait_ms: 1000 },
+      { action: "home", wait_ms: 1500 },
+      { button: "circle", wait_ms: 350 },
+    ])
+  })
+})
+
+describe("Running game check", () => {
+  const options = resolveAutostartOptions({ skip_if_game_running: true })
+
+  it("finds a game from discovery or from PSN presence", () => {
+    expect(
+      runningGame('discovery: Awake { app: Some("PPSA01234") }', consoleDevice),
+    ).toBe("PPSA01234")
+    expect(runningGame("discovery: Awake { app: None }", consoleDevice)).toBe(
+      undefined,
+    )
+    const playing = {
+      ...consoleDevice,
+      activity: { titleName: "Ratchet & Clank: Rift Apart" },
+    } as Device
+    expect(runningGame("discovery: Awake { app: None }", playing)).toBe(
+      "Ratchet & Clank: Rift Apart",
+    )
+  })
+
+  it("skips over a game unless go home first is on and skipping is off", () => {
+    expect(shouldSkipForGame(undefined, options)).toBe(false)
+    expect(shouldSkipForGame("Game", options)).toBe(true)
+    expect(
+      shouldSkipForGame("Game", { ...options, skipIfGameRunning: false }),
+    ).toBe(true)
+    expect(
+      shouldSkipForGame("Game", {
+        ...options,
+        skipIfGameRunning: false,
+        goHomeFirst: true,
+      }),
+    ).toBe(false)
   })
 })

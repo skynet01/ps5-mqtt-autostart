@@ -6,12 +6,38 @@ Open your PS5 device in Home Assistant and turn on **Open PS5Upload Minion on wa
 under Configuration. Autostart is disabled until you turn on the switch.
 Turning it on while the console is awake applies to its next wake.
 
-As soon as the PS5 reports it is awake with a clear foreground, PS5 MQTT uses
-the console's existing Remote Play registration to go to Media and find the
-PS5Upload Minion tile by name. Minion needs to be installed and
-available on the console. A Remote Play session can interrupt a controller
-signed in to the same profile. The add-on includes
+When the PS5 wakes, PS5 MQTT waits for the configured delay. It then checks
+that the console is awake, that no game is running and that the probe port is
+closed. If all three pass, it uses the console's existing Remote Play
+registration to open the chosen home tab and find the tile by name. The game or
+app needs to be installed on the console. A Remote Play session can interrupt a
+controller signed in to the same profile. The add-on includes
 [Reactor 0.1.0](https://gitlab.com/psreactor/core/-/tree/v0.1.0) for this step.
+
+Set what opens under the add-on's **autostart** options:
+
+```yaml
+autostart:
+  tab: Games # Games or Media: the home tab the tile is on
+  title: "Ratchet & Clank: Rift Apart" # the tile's name as the PS5 shows it
+  delay_seconds: 0 # wait this long after the wake (0-300)
+  probe_port: 50431 # skip if the PS5 accepts a connection here; 0 = off
+  skip_if_game_running: false # skip when a game is running (needs PSN)
+  go_home_first: false # press PS, then go Home, before opening the tab
+```
+
+The probe only lets the launch go ahead when the PS5 refuses the connection. A
+timeout or any other network error also skips the launch.
+
+The PS5 doesn't report a game running in the background, so the game check
+relies on PSN presence and only works with a PSN account in `psn_accounts`.
+That's why it's off by default.
+PSN presence doesn't show homebrew; use the probe port for that. Without a PSN
+account the check only catches a game the console reports in the foreground.
+
+To open the app over a running game, turn `go_home_first` on and
+`skip_if_game_running` off. With `go_home_first` on alone, a detected game
+still skips the launch.
 
 ## Example Configuration
 

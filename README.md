@@ -24,10 +24,36 @@
 
 Integrate your Sony Playstation 5 devices with Home Assistant using MQTT.
 
-![Supports aarch64 Architecture][aarch64-shield]
-![Supports amd64 Architecture][amd64-shield]
+## About this fork
 
-[![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FFunkeyFlo%2Fps5-mqtt)
+This fork of [FunkeyFlo/ps5-mqtt](https://github.com/FunkeyFlo/ps5-mqtt) opens
+a game or app on the PS5 when the console wakes up. Everything else works the
+same as upstream.
+
+Each PS5 gets an **Open PS5Upload Minion on wake** switch under Configuration.
+When it's on and the console wakes, the add-on:
+
+1. Waits for the configured delay.
+2. Checks that the console is awake and that no game is running. Background
+   games are only visible through PSN presence, which needs a PSN account in the
+   add-on.
+3. Tries to connect to a port on the PS5 (50431 by default). It goes on only if
+   the PS5 refuses the connection, so an app that's already running isn't
+   opened twice. This also catches homebrew like PS5Upload Minion, which PSN
+   doesn't see.
+4. Opens a short Remote Play session with the console's existing registration
+   and uses [Reactor](https://gitlab.com/psreactor/core) to go to the Games or
+   Media tab and select the tile by name. With `go_home_first` on, it presses PS
+   and goes to the Home screen first, so it can start from inside a game.
+
+Pick the tab from a dropdown and set the title, delay, port and game options in
+the add-on's `autostart` options. The defaults open Ratchet & Clank: Rift Apart
+from the Games tab. See [the documentation](docs/DOCS.md) for the options.
+
+The Media path has been tested on a console with PS5Upload Minion. The Games
+path uses Reactor's default title position and hasn't been tested yet. A
+controller signed in to the same profile can disconnect during the Remote Play
+session.
 
 ## Features
 

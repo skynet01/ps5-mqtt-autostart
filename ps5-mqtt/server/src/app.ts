@@ -23,7 +23,11 @@ import reducer, {
 import { Dispatch, SwitchStatus } from "./redux/types"
 import { MQTT_CLIENT, PLAYACTOR_CLIENT, Settings, SETTINGS } from "./services"
 import { registerShutdownHandlers } from "./shutdown"
-import { createMinionAutostart, createMinionLauncher } from "./minion-autostart"
+import {
+  createMinionAutostart,
+  createMinionLauncher,
+  resolveAutostartOptions,
+} from "./minion-autostart"
 import { createErrorLogger } from "./util/error-logger"
 import { setupWebserver } from "./web-server"
 
@@ -126,11 +130,10 @@ export async function run() {
           reactorPath,
           settings.credentialStoragePath,
           settings.loginPasscode,
+          resolveAutostartOptions(appConfig.autostart),
         ),
         (error) =>
-          logError(
-            `PS5Upload Minion startup failed: ${summarizeFailure(error)}`,
-          ),
+          logError(`Autostart on wake failed: ${summarizeFailure(error)}`),
       )
     : undefined
 

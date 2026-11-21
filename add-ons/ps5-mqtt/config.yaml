@@ -29,6 +29,13 @@ options:
   account_idle_check_interval: 60000
   include_ps4_devices: false
   psn_accounts: []
+  autostart:
+    tab: Games
+    title: "Ratchet & Clank: Rift Apart"
+    delay_seconds: 0
+    probe_port: 50431
+    skip_if_game_running: false
+    go_home_first: false
 schema:
   mqtt:
     host: str?
@@ -49,5 +56,12 @@ schema:
   account_idle_check_interval: int
   include_ps4_devices: bool
   login_passcode: str?
+  autostart:
+    tab: list(Games|Media)
+    title: str
+    delay_seconds: int(0,300)
+    probe_port: int(0,65535)
+    skip_if_game_running: bool
+    go_home_first: bool
 stdin: true
 image: ghcr.io/funkeyflo/ps5-mqtt-home-assistant-add-on

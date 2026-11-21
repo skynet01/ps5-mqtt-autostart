@@ -1,0 +1,32 @@
+configuration:
+  autostart:
+    name: Open an app on wake
+    description: >-
+      Used when a PS5's "Open PS5Upload Minion on wake" switch is on.
+    fields:
+      tab:
+        name: Home tab
+        description: The home screen tab the tile is on.
+      title:
+        name: Game or app title
+        description: The tile's name exactly as the PS5 shows it.
+      delay_seconds:
+        name: Delay (seconds)
+        description: How long to wait after the PS5 wakes before opening the app.
+      probe_port:
+        name: Port to check
+        description: >-
+          Opens the app only if the PS5 refuses a connection on this port, so a
+          running app isn't opened twice. 0 turns the check off.
+      skip_if_game_running:
+        name: Skip if a game is running
+        description: >-
+          Don't open anything when a game is already running. Off by default
+          because it needs a PSN account in psn_accounts to work: the PS5
+          doesn't report background games itself. Homebrew never shows up.
+      go_home_first:
+        name: Go home first
+        description: >-
+          Press PS, then go to the Home screen before opening the tab. Turn
+          this on and "Skip if a game is running" off to open the app over a
+          running game.

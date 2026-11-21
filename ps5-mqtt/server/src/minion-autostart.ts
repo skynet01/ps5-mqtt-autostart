@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
+import { setTimeout as sleep } from "node:timers/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 import createDebugger from "debug"
@@ -10,26 +12,163 @@ import type { Device } from "./redux/types"
 const execute = promisify(execFile)
 const debug = createDebugger("@ha:ps5:minion")
 
-const minion = {
-  name: "minion",
-  steps: [
-    { button: "circle", wait_ms: 350 },
-    { action: "macro", name: "media-menu" },
-    // Land on the tile row whether switching tabs or already on Media.
-    { button: "up", wait_ms: 250 },
-    { button: "down", wait_ms: 400 },
-    {
-      action: "select_title",
-      title: "PS5Upload Minion",
-      readings: ["PS5 Upload Minion"],
-      region: { x: 55, y: 237, w: 240, h: 26 },
-      max_moves: 20,
-    },
-    { action: "wait", ms: 2000 },
-  ],
+export type AutostartTab = "games" | "media"
+
+export interface AutostartOptions {
+  title: string
+  readings: string[]
+  tab: AutostartTab
+  // Skip the probe when undefined.
+  probePort?: number
+  delayMs: number
+  skipIfGameRunning: boolean
+  goHomeFirst: boolean
 }
 
-type Launch = (device: Device, stillEnabled: () => boolean) => Promise<void>
+export interface RawAutostartOptions {
+  title?: string
+  title_readings?: string[]
+  tab?: string
+  probe_port?: number
+  delay_seconds?: number
+  skip_if_game_running?: boolean
+  go_home_first?: boolean
+}
+
+// OCR misreadings Reactor is known to produce for a title.
+const KNOWN_READINGS: Record<string, string[]> = {
+  "PS5Upload Minion": ["PS5 Upload Minion"],
+}
+
+export const DEFAULT_AUTOSTART: AutostartOptions = {
+  title: "Ratchet & Clank: Rift Apart",
+  readings: [],
+  tab: "games",
+  probePort: 50431,
+  delayMs: 0,
+  // Off: without a PSN account nothing reports a background game.
+  skipIfGameRunning: false,
+  goHomeFirst: false,
+}
+
+export function resolveAutostartOptions(
+  raw: RawAutostartOptions = {},
+): AutostartOptions {
+  const title = raw.title?.trim() || DEFAULT_AUTOSTART.title
+  const readings =
+    raw.title_readings?.map((r) => r.trim()).filter(Boolean) ??
+    KNOWN_READINGS[title] ??
+    []
+  const tab: AutostartTab =
+    raw.tab === undefined
+      ? DEFAULT_AUTOSTART.tab
+      : raw.tab.toLowerCase() === "media"
+        ? "media"
+        : "games"
+  const port = raw.probe_port
+  const probePort =
+    port === undefined
+      ? DEFAULT_AUTOSTART.probePort
+      : Number.isInteger(port) && port > 0 && port < 65536
+        ? port
+        : undefined
+  const seconds = raw.delay_seconds ?? 0
+  const delayMs =
+    Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0
+  return {
+    title,
+    readings,
+    tab,
+    probePort,
+    delayMs,
+    skipIfGameRunning:
+      raw.skip_if_game_running ?? DEFAULT_AUTOSTART.skipIfGameRunning,
+    goHomeFirst: raw.go_home_first ?? DEFAULT_AUTOSTART.goHomeFirst,
+  }
+}
+
+// The tile title sits in a different place on each home tab. Games uses
+// Reactor's default region; the Media region was measured on the console.
+export function buildAutostartMacro({
+  title,
+  readings,
+  tab,
+  goHomeFirst,
+}: AutostartOptions) {
+  const select = {
+    action: "select_title",
+    title,
+    ...(readings.length ? { readings } : {}),
+    ...(tab === "media" ? { region: { x: 55, y: 237, w: 240, h: 26 } } : {}),
+    max_moves: 20,
+  }
+  return {
+    name: "autostart",
+    steps: [
+      // PS opens the control center, even over a game; Home then leaves it.
+      ...(goHomeFirst
+        ? [
+            { button: "ps", hold_ms: 150, wait_ms: 1000 },
+            { action: "home", wait_ms: 1500 },
+          ]
+        : []),
+      { button: "circle", wait_ms: 350 },
+      { action: "macro", name: `${tab}-menu` },
+      // Media: land on the tile row whether switching tabs or already there.
+      ...(tab === "media"
+        ? [
+            { button: "up", wait_ms: 250 },
+            { button: "down", wait_ms: 400 },
+          ]
+        : []),
+      select,
+      { action: "wait", ms: 2000 },
+    ],
+  }
+}
+
+type Launch = (
+  device: Device,
+  stillEnabled: () => boolean,
+  current: () => Device,
+) => Promise<void>
+
+// Discovery names the foreground title on some firmware (not on 12.20 with
+// the game in the background). PSN presence needs a PSN account configured.
+export function runningGame(powerState: string, device: Device) {
+  const app = /Awake \{ app: Some\("([^"]*)"\) \}/.exec(powerState)?.[1]
+  return app || device.activity?.titleName || undefined
+}
+
+// Run over a detected game only when told to go home first and not to skip.
+export function shouldSkipForGame(
+  game: string | undefined,
+  { skipIfGameRunning, goHomeFirst }: AutostartOptions,
+) {
+  return game !== undefined && (skipIfGameRunning || !goHomeFirst)
+}
+
+export type PortState = "open" | "closed" | "unknown"
+
+// "closed" only on an explicit refusal; silence or other errors are "unknown".
+export function probePort(
+  host: string,
+  port: number,
+  timeoutMs: number,
+): Promise<PortState> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host, port })
+    const finish = (state: PortState) => {
+      socket.destroy()
+      resolve(state)
+    }
+    socket.setTimeout(timeoutMs, () => finish("unknown"))
+    socket.once("connect", () => finish("open"))
+    socket.once("error", (error: NodeJS.ErrnoException) =>
+      finish(error.code === "ECONNREFUSED" ? "closed" : "unknown"),
+    )
+  })
+}
 
 export function decodePlayactorRegistrationKey(encoded?: string) {
   if (!encoded || !/^(?:[a-f\d]{2}){1,16}$/i.test(encoded)) return undefined
@@ -46,6 +185,7 @@ export function createMinionAutostart(
   const enabled = new Map<string, symbol>()
   const awake = new Map<string, boolean>()
   const running = new Set<string>()
+  const latest = new Map<string, Device>()
 
   return {
     setEnabled(id: string, on: boolean) {
@@ -60,6 +200,7 @@ export function createMinionAutostart(
         if (device.type !== "PS5") continue
 
         const { id } = device
+        latest.set(id, device)
         const wasAwake = awake.get(id)
         const isAwake = device.available && device.status === "AWAKE"
         awake.set(id, isAwake)
@@ -68,7 +209,7 @@ export function createMinionAutostart(
           const stillEnabled = () =>
             enabled.get(id) === optIn && awake.get(id) === true
           running.add(id)
-          void launch(device, stillEnabled)
+          void launch(device, stillEnabled, () => latest.get(id) ?? device)
             .catch(reportError)
             .finally(() => running.delete(id))
         }
@@ -81,8 +222,9 @@ export function createMinionLauncher(
   reactor: string,
   credentialStoragePath: string,
   loginPasscode?: string,
+  options: AutostartOptions = DEFAULT_AUTOSTART,
 ): Launch {
-  return async (device, stillEnabled) => {
+  return async (device, stillEnabled, current) => {
     const credentials = await readFile(credentialStoragePath, "utf8")
       .then(
         (text) =>
@@ -114,10 +256,10 @@ export function createMinionLauncher(
       throw new Error("No matching PS5 Remote Play registration")
     }
 
-    const directory = await mkdtemp(path.join(tmpdir(), "ps5-mqtt-minion-"))
+    const directory = await mkdtemp(path.join(tmpdir(), "ps5-mqtt-autostart-"))
     try {
       const keys = path.join(directory, "keys.json")
-      const macro = path.join(directory, "minion.json")
+      const macro = path.join(directory, "autostart.json")
       const config = path.join(directory, "config.json")
       await writeFile(
         keys,
@@ -130,7 +272,7 @@ export function createMinionLauncher(
         }),
         { mode: 0o600 },
       )
-      await writeFile(macro, JSON.stringify(minion))
+      await writeFile(macro, JSON.stringify(buildAutostartMacro(options)))
       await writeFile(
         config,
         JSON.stringify({
@@ -142,17 +284,43 @@ export function createMinionLauncher(
         }),
       )
 
+      if (options.delayMs > 0) {
+        debug("Waiting %d ms before opening %s", options.delayMs, options.title)
+        await sleep(options.delayMs)
+      }
       if (!stillEnabled()) return
       const { stderr } = await execute(
         reactor,
         ["power", "state", "--config", config],
         { timeout: 10_000 },
       )
-      if (stderr.includes("discovery: Awake { app: None }") && stillEnabled()) {
+      if (!stderr.includes("discovery: Awake {") || !stillEnabled()) return
+      const game = runningGame(stderr, current())
+      if (shouldSkipForGame(game, options)) {
+        debug("Skipping launch on %s: %s is running", device.name, game)
+        return
+      }
+      if (options.probePort !== undefined) {
+        const port = await probePort(
+          device.address.address,
+          options.probePort,
+          3_000,
+        )
+        if (port !== "closed") {
+          debug(
+            "Skipping launch on %s: port %d is %s",
+            device.name,
+            options.probePort,
+            port,
+          )
+          return
+        }
+      }
+      if (stillEnabled()) {
         await execute(reactor, ["play", macro, "--config", config], {
           timeout: 90_000,
         })
-        debug("Opened the PS5Upload Minion tile on %s", device.name)
+        debug("Opened %s on %s", options.title, device.name)
       }
     } finally {
       await rm(directory, { recursive: true, force: true })

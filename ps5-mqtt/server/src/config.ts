@@ -3,6 +3,7 @@ import * as process from "process"
 import lodash from "lodash"
 import createDebugger from "debug"
 
+import type { RawAutostartOptions } from "./minion-autostart"
 import type { Device } from "./redux/types"
 import { createErrorLogger } from "./util/error-logger"
 
@@ -29,6 +30,9 @@ export interface AppConfig {
   account_idle_check_interval?: number
 
   static_devices?: Device[]
+
+  // App to open on wake (local autostart build).
+  autostart?: RawAutostartOptions
 
   // non yml options
   credentialsStoragePath: string
