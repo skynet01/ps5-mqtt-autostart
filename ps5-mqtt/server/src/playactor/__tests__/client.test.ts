@@ -243,10 +243,26 @@ describe("PlayactorClient", () => {
       expect(mockExec).toHaveBeenCalledTimes(3)
     })
 
+    test("waits out a Remote Play session the console still holds", async () => {
+      mockExec
+        .mockReturnValueOnce(CTRL_REJECTED)
+        .mockReturnValueOnce(
+          execResult({
+            code: 1,
+            stderr:
+              "Error: Registration error: 403: Forbidden: Remote is already in use\n",
+          }),
+        )
+        .mockReturnValueOnce(execResult({ code: 0 }))
+
+      await expect(retryingClient.standby(IP)).resolves.toBeUndefined()
+      expect(mockExec).toHaveBeenCalledTimes(3)
+    })
+
     test.each([
       [
         "a different 403 reason",
-        "Registration error: 403: Forbidden: Remote is already in use",
+        "Registration error: 403: Forbidden: Invalid PIN",
       ],
       ["a missing passcode", "PASSCODE_IS_NEEDED"],
       ["an unreachable console", "Error: Could not find device"],

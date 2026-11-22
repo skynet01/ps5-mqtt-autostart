@@ -68,7 +68,11 @@ const CHECK_SHELLJS_TIMEOUT_MS = CHECK_DISCOVERY_TIMEOUT_MS + 5000
 // The first standby after a wake also often stalls until the shelljs timeout
 // kills it, while sending the same command again straight away succeeds. That
 // kill is retried with the same pauses.
-const DEFAULT_STANDBY_RETRY_DELAYS_MS: readonly number[] = [10000, 30000]
+//
+// "Remote is already in use" is retried too: after a rejected ctrl request the
+// console kept the Remote Play slot for under a minute (2026-11-22, firmware
+// 12.20), so a third, longer pause covers it.
+const DEFAULT_STANDBY_RETRY_DELAYS_MS: readonly number[] = [10000, 30000, 60000]
 
 // Every playactor child gets the shim from ./preload.ts (built next to
 // index.js). Appended to NODE_OPTIONS, not replacing it: under Yarn PnP it
@@ -85,11 +89,19 @@ const PLAYACTOR_ENV: NodeJS.ProcessEnv = {
 }
 
 // Matches the failure `playactor` prints when `/sess/ctrl` is rejected with a
-// reason code it has no specific message for. Other 403 reasons (invalid PIN,
-// remote play already in use, ...) carry their own text and are not retried:
-// repeating those cannot help.
+// reason code it has no specific message for. Other 403 reasons, such as an
+// invalid PIN, carry their own text and are not retried, since repeating them
+// cannot help. "Remote is already in use" is the exception (see below).
 const CONTROL_SESSION_REJECTION =
   /Registration error: 403: Forbidden: Other Error/
+
+const REMOTE_IN_USE =
+  /Registration error: 403: Forbidden: Remote is already in use/
+
+export const isRemoteInUse = (error: unknown): boolean =>
+  typeof error === "string"
+    ? REMOTE_IN_USE.test(error)
+    : error instanceof Error && REMOTE_IN_USE.test(error.message)
 
 export const isControlSessionRejection = (error: unknown): boolean =>
   typeof error === "string"
@@ -259,9 +271,11 @@ export function createPlayactorClient({
         const retryDelay = standbyRetryDelaysMs[attempt - 1]
         const retryReason = isControlSessionRejection(error)
           ? "The console rejected the control session"
-          : error instanceof PlayactorKilledError
-            ? "playactor was killed by the timeout"
-            : undefined
+          : isRemoteInUse(error)
+            ? "Another Remote Play session is still open on the console"
+            : error instanceof PlayactorKilledError
+              ? "playactor was killed by the timeout"
+              : undefined
         const willRetry = retryReason !== undefined && retryDelay !== undefined
         debug(
           `standby for ${ip} failed (attempt ${attempt}/${maxAttempts}, ` +
