@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -199,6 +208,46 @@ export function describeReactorFailure(error: unknown, lines = 8) {
   return `Reactor play failed: ${tail || message || "no output"}`.slice(0, 1500)
 }
 
+// Screenshots kept from failed launches; the oldest go past this many.
+export const KEPT_FAILURE_SCREENSHOTS = 20
+
+// Copy the frames Reactor saved in its run folder (`screenshots/` next to the
+// config, e.g. the refused frame of a failed step) to `dest`, then trim `dest`
+// to the newest `keep` files. Returns the copied file names; never throws.
+export async function keepFailureScreenshots(
+  runDir: string,
+  dest: string,
+  keep = KEPT_FAILURE_SCREENSHOTS,
+): Promise<string[]> {
+  try {
+    const source = path.join(runDir, "screenshots")
+    const frames = (await readdir(source).catch(() => [])).filter((name) =>
+      name.endsWith(".png"),
+    )
+    if (frames.length === 0) return []
+    await mkdir(dest, { recursive: true })
+    for (const name of frames) {
+      await copyFile(path.join(source, name), path.join(dest, name))
+    }
+    const kept = await Promise.all(
+      (await readdir(dest))
+        .filter((name) => name.endsWith(".png"))
+        .map(async (name) => ({
+          name,
+          at: (await stat(path.join(dest, name))).mtimeMs,
+        })),
+    )
+    kept.sort((a, b) => b.at - a.at || b.name.localeCompare(a.name))
+    for (const { name } of kept.slice(keep)) {
+      await rm(path.join(dest, name), { force: true })
+    }
+    return frames
+  } catch (error) {
+    debug("Could not keep failure screenshots: %o", error)
+    return []
+  }
+}
+
 export function decodePlayactorRegistrationKey(encoded?: string) {
   if (!encoded || !/^(?:[a-f\d]{2}){1,16}$/i.test(encoded)) return undefined
 
@@ -265,6 +314,7 @@ export function createMinionLauncher(
   credentialStoragePath: string,
   loginPasscode?: string,
   options: AutostartOptions = DEFAULT_AUTOSTART,
+  screenshotDir = path.join(path.dirname(credentialStoragePath), "screenshots"),
 ): Launch {
   return async (device, stillEnabled, current) => {
     const credentials = await readFile(credentialStoragePath, "utf8")
@@ -361,8 +411,14 @@ export function createMinionLauncher(
       if (stillEnabled()) {
         await execute(reactor, ["play", macro, "--config", config], {
           timeout: 90_000,
-        }).catch((error: unknown) => {
-          throw new Error(describeReactorFailure(error))
+        }).catch(async (error: unknown) => {
+          const saved = await keepFailureScreenshots(directory, screenshotDir)
+          throw new Error(
+            describeReactorFailure(error) +
+              (saved.length
+                ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
+                : ""),
+          )
         })
         debug("Opened %s on %s", options.title, device.name)
       }

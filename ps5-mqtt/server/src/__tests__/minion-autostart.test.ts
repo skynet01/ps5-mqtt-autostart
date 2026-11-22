@@ -1,9 +1,20 @@
 import { describe, expect, it, jest } from "@jest/globals"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer, type AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import type { Device } from "../redux/types"
 import {
   buildAutostartMacro,
   describeReactorFailure,
+  keepFailureScreenshots,
   createMinionAutostart,
   decodePlayactorRegistrationKey,
   probePort,
@@ -302,5 +313,40 @@ describe("Reactor failure message", () => {
     expect(describeReactorFailure(new Error("boom"))).toBe(
       "Reactor play failed: boom",
     )
+  })
+})
+
+describe("Failure screenshots", () => {
+  it("copies Reactor's saved frames and keeps only the newest", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "shots-test-"))
+    try {
+      const run = path.join(root, "run")
+      const dest = path.join(root, "kept")
+      mkdirSync(path.join(run, "screenshots"), { recursive: true })
+      mkdirSync(dest)
+      for (const [name, age] of [
+        ["old-1.png", 300],
+        ["old-2.png", 200],
+      ] as const) {
+        writeFileSync(path.join(dest, name), "x")
+        const t = Date.now() / 1000 - age
+        utimesSync(path.join(dest, name), t, t)
+      }
+      writeFileSync(path.join(run, "screenshots", "step6-refused-1.png"), "x")
+      writeFileSync(path.join(run, "screenshots", "step6-refused-1.h264"), "x")
+
+      await expect(keepFailureScreenshots(run, dest, 2)).resolves.toEqual([
+        "step6-refused-1.png",
+      ])
+      expect(readdirSync(dest).sort()).toEqual([
+        "old-2.png",
+        "step6-refused-1.png",
+      ])
+      await expect(
+        keepFailureScreenshots(path.join(root, "none"), dest),
+      ).resolves.toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
