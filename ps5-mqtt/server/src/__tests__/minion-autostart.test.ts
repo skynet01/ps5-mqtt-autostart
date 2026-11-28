@@ -255,6 +255,16 @@ describe("Autostart options", () => {
     )
   })
 
+  it("climbs to the Media tab switch before entering the row", () => {
+    const { steps } = buildAutostartMacro(
+      resolveAutostartOptions({ tab: "Media" }),
+    )
+    expect(steps.slice(2, 4)).toEqual([
+      { button: "up", wait_ms: 300, repeat: 3 },
+      { button: "down", wait_ms: 400 },
+    ])
+  })
+
   it("goes to the start of the row before walking right to the title", () => {
     for (const tab of ["Games", "Media"]) {
       const { steps } = buildAutostartMacro(resolveAutostartOptions({ tab }))

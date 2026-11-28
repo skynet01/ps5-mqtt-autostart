@@ -143,10 +143,12 @@ export function buildAutostartMacro({
         : []),
       { button: "circle", wait_ms: 350 },
       { action: "macro", name: `${tab}-menu` },
-      // Media: land on the tile row whether switching tabs or already there.
+      // Media: land on the tile row from wherever the focus is (the tab
+      // switch, the row, or the hero's Start button below it). Up three times
+      // reaches the switch even if a press is lost; down then enters the row.
       ...(tab === "media"
         ? [
-            { button: "up", wait_ms: 250 },
+            { button: "up", wait_ms: 300, repeat: 3 },
             { button: "down", wait_ms: 400 },
           ]
         : []),
