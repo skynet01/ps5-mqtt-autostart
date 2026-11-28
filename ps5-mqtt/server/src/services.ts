@@ -1,6 +1,9 @@
+import type { SmartCheckOptions } from "./smart-check"
+
 export const MQTT_CLIENT = "MQTT"
 export const SETTINGS = "SETTINGS"
 export const PLAYACTOR_CLIENT = "PLAYACTOR_CLIENT"
+export const CHECK_BOOST = "CHECK_BOOST"
 
 export interface Settings {
   // polling intervals
@@ -22,4 +25,7 @@ export interface Settings {
 
   discoveryTopic: string
   minionAutostart?: boolean
+
+  // Smart device checks (see ../smart-check.ts); undefined when off.
+  smartCheck?: SmartCheckOptions
 }

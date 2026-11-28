@@ -9,6 +9,7 @@ import { AppConfig, getAppConfig } from "./config"
 import { createPlayactorClient } from "./playactor/client"
 import { PsnAccount } from "./psn-account"
 import reducer, {
+  boostDeviceChecks,
   getDeviceList,
   getDeviceRegistry,
   pollDevices,
@@ -21,7 +22,15 @@ import reducer, {
   updateAccount,
 } from "./redux"
 import { Dispatch, SwitchStatus } from "./redux/types"
-import { MQTT_CLIENT, PLAYACTOR_CLIENT, Settings, SETTINGS } from "./services"
+import { watchHomeAssistantTriggers } from "./ha-triggers"
+import {
+  CHECK_BOOST,
+  MQTT_CLIENT,
+  PLAYACTOR_CLIENT,
+  Settings,
+  SETTINGS,
+} from "./services"
+import { createCheckBoost, resolveSmartCheck } from "./smart-check"
 import { registerShutdownHandlers } from "./shutdown"
 import {
   createMinionAutostart,
@@ -102,9 +111,10 @@ export async function run() {
   connections.mqtt = mqtt
   debug("Connected to MQTT Broker!")
 
+  const checkDevicesInterval = appConfig.device_check_interval || 5000
   const settings: Settings = {
     // polling intervals
-    checkDevicesInterval: appConfig.device_check_interval || 5000,
+    checkDevicesInterval,
     checkAccountInterval: appConfig.account_check_interval || 5000,
     checkAccountIdleInterval: appConfig.account_idle_check_interval || 60000,
     discoverDevicesInterval: appConfig.device_discovery_interval || 60000,
@@ -121,7 +131,10 @@ export async function run() {
 
     discoveryTopic: appConfig.mqtt.discovery_topic,
     minionAutostart: Boolean(process.env.PS5_MQTT_REACTOR_PATH),
+
+    smartCheck: resolveSmartCheck(appConfig.smart_check, checkDevicesInterval),
   }
+  const checkBoost = createCheckBoost(settings.smartCheck?.boostDuration ?? 0)
 
   const reactorPath = process.env.PS5_MQTT_REACTOR_PATH
   const autostartOptions = resolveAutostartOptions(appConfig.autostart)
@@ -155,6 +168,7 @@ export async function run() {
         [MQTT_CLIENT]: mqtt,
         [SETTINGS]: settings,
         [PLAYACTOR_CLIENT]: playactorClient,
+        [CHECK_BOOST]: checkBoost,
       },
     })
     const store = configureStore({
@@ -204,8 +218,42 @@ export async function run() {
 
     const cmdTopicRegEx = /^ps5-mqtt\/([^/]*)\/set\/(.*)$/
 
+    // Smart checks: check right away, then at the normal interval for a
+    // while, when something suggests a console is about to be used.
+    const boostChecks = (reason: string) => {
+      if (!settings.smartCheck) return
+      debug("Smart check boost: %s", reason)
+      checkBoost.trigger()
+      store.dispatch(boostDeviceChecks())
+    }
+    if (settings.smartCheck) {
+      debug(
+        "Smart checks on: idle interval %d ms, boost %d ms",
+        settings.smartCheck.idleInterval,
+        settings.smartCheck.boostDuration,
+      )
+      const token = process.env.SUPERVISOR_TOKEN
+      if (settings.smartCheck.triggers.length && token) {
+        watchHomeAssistantTriggers({
+          url: "ws://supervisor/core/websocket",
+          token,
+          triggers: settings.smartCheck.triggers,
+          onTrigger: (entityId) => boostChecks(entityId),
+        })
+      } else if (settings.smartCheck.triggers.length) {
+        logError(
+          "Smart-check triggers need the Home Assistant API (add-on only); use the ps5-mqtt/check_now topic instead",
+        )
+      }
+    }
+
     mqtt.on("message", async (topic, payload) => {
       debugMqtt("MQTT Message received", topic)
+
+      if (topic === "ps5-mqtt/check_now") {
+        boostChecks("MQTT check_now")
+        return
+      }
 
       if (cmdTopicRegEx.test(topic)) {
         const matches = cmdTopicRegEx.exec(topic)
@@ -219,6 +267,7 @@ export async function run() {
         const devices = getDeviceRegistry(store.getState())
         const device = devices[deviceId]
         if (device !== undefined && deviceProperty === "power") {
+          if (data === "AWAKE") boostChecks(`wake command for ${device.name}`)
           store.dispatch(setPowerMode(device, data as SwitchStatus))
         }
       }

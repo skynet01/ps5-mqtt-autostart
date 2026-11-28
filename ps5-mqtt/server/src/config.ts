@@ -4,6 +4,7 @@ import lodash from "lodash"
 import createDebugger from "debug"
 
 import type { RawAutostartOptions } from "./minion-autostart"
+import type { RawSmartCheckOptions } from "./smart-check"
 import type { Device } from "./redux/types"
 import { createErrorLogger } from "./util/error-logger"
 
@@ -33,6 +34,9 @@ export interface AppConfig {
 
   // App to open on wake (local autostart build).
   autostart?: RawAutostartOptions
+
+  // Slower device checks while no console is awake (see ./smart-check.ts).
+  smart_check?: RawSmartCheckOptions
 
   // non yml options
   credentialsStoragePath: string

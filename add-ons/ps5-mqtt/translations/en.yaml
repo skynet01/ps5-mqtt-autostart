@@ -1,4 +1,31 @@
 configuration:
+  device_check_interval:
+    name: Device check interval (ms)
+    description: How often each PS5 is checked to see whether it is on.
+  smart_check:
+    name: Smart device checks
+    description: >-
+      Check less often while no PS5 is awake, and go back to the normal
+      interval when a trigger fires, a wake is sent from Home Assistant, or
+      ps5-mqtt/check_now is published.
+    fields:
+      enabled:
+        name: Enabled
+        description: Off keeps checking on the normal interval all the time.
+      idle_interval:
+        name: Idle interval (ms)
+        description: How often to check while no PS5 is awake.
+      boost_duration:
+        name: Boost duration (ms)
+        description: >-
+          How long to stay on the normal interval after a trigger, for
+          example while a receiver switches to the PS5's input.
+      triggers:
+        name: Triggers
+        description: >-
+          Home Assistant entities that suggest a PS5 is about to be used. Each
+          has an entity_id, plus an optional attribute and value, such as a
+          media player whose source becomes the PS5's input.
   autostart:
     name: Open an app on wake
     description: Opens a game or app on the PS5 each time it wakes.

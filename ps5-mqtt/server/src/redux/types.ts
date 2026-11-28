@@ -76,6 +76,10 @@ export type PersistDevicesAction = {
   payload: Record<string, Device>
 }
 
+export type BoostDeviceChecksAction = {
+  type: "BOOST_DEVICE_CHECKS"
+}
+
 export type PollDevicesAction = {
   type: "POLL_DEVICES"
 }
@@ -129,6 +133,7 @@ export type AnyAction =
   | AddDeviceAction
   | CheckDevicesStateAction
   | DiscoverDevicesAction
+  | BoostDeviceChecksAction
   | PollDevicesAction
   | PollDiscoveryAction
   | SetTransitioningAction

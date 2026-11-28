@@ -20,6 +20,7 @@ ports_description:
   8645/tcp: PS5 MQTT Web Interface
 map:
   - config:rw
+homeassistant_api: true
 options:
   mqtt: {}
   logger: "@ha:ps5:*"
@@ -29,6 +30,11 @@ options:
   account_idle_check_interval: 60000
   include_ps4_devices: false
   psn_accounts: []
+  smart_check:
+    enabled: false
+    idle_interval: 60000
+    boost_duration: 180000
+    triggers: []
   autostart:
     enabled: true
     tab: Games
@@ -58,6 +64,14 @@ schema:
   account_idle_check_interval: int
   include_ps4_devices: bool
   login_passcode: str?
+  smart_check:
+    enabled: bool?
+    idle_interval: int(5000,600000)?
+    boost_duration: int(10000,3600000)?
+    triggers:
+      - entity_id: str
+        attribute: str?
+        value: str?
   autostart:
     enabled: bool?
     tab: list(Games|Media)

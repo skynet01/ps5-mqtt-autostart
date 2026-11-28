@@ -50,6 +50,39 @@ To open the app over a running game, turn `go_home_first` on and
 `skip_if_game_running` off. With `go_home_first` on alone, a detected game
 still skips the launch.
 
+## Smart device checks
+
+PS5 MQTT checks each console every `device_check_interval` to see whether it
+is on. With `smart_check` enabled, it checks every `idle_interval` instead
+while no console is awake. It goes back to the normal interval for
+`boost_duration`, starting with an immediate check, when:
+
+- one of the `triggers` fires in Home Assistant,
+- Home Assistant sends a wake command, or
+- anything is published to `ps5-mqtt/check_now`.
+
+While a console is awake the normal interval always applies, so standby is
+noticed quickly.
+
+```yaml
+smart_check:
+  enabled: true
+  idle_interval: 60000 # ms between checks while no console is awake
+  boost_duration: 180000 # ms on the normal interval after a trigger
+  triggers:
+    - entity_id: media_player.living_room_receiver
+      attribute: source # optional; leave out to react to the state
+      value: PS5 # optional; leave out to react to any change
+```
+
+Triggers use the add-on's Home Assistant API access, so Home Assistant does
+the watching and the consoles are not checked more often. Outside the add-on
+(plain Docker), publish to `ps5-mqtt/check_now` from an automation instead.
+
+The trade-off: a console woken some other way (its controller, with no
+trigger) is noticed within `idle_interval` rather than within
+`device_check_interval`.
+
 ## Example Configuration
 
 ```yaml

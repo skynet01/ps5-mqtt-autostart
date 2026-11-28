@@ -6,6 +6,7 @@ import type {
   SwitchStatus,
   ChangePowerModeAction,
   CheckDevicesStateAction,
+  BoostDeviceChecksAction,
   PollDevicesAction,
   PollDiscoveryAction,
   AddDeviceAction,
@@ -60,6 +61,10 @@ const setTransitioning = (device: {
 }): SetTransitioningAction => ({
   type: "TRANSITIONING",
   payload: device,
+})
+
+const boostDeviceChecks = (): BoostDeviceChecksAction => ({
+  type: "BOOST_DEVICE_CHECKS",
 })
 
 const pollDevices = (): PollDevicesAction => ({
@@ -119,6 +124,7 @@ export {
   checkDevicesState,
   setTransitioning,
   discoverDevices,
+  boostDeviceChecks,
   pollDevices,
   pollDiscovery,
   updateDevice,
