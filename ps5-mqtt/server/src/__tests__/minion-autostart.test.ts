@@ -94,6 +94,26 @@ describe("PS5Upload Minion at wake", () => {
     },
   )
 
+  it("counts a restart that only missed one check as a wake", () => {
+    const launch = jest
+      .fn<
+        (
+          device: Device,
+          stillEnabled: () => boolean,
+          current: () => Device,
+        ) => Promise<void>
+      >()
+      .mockResolvedValue(undefined)
+    const auto = createMinionAutostart(launch, jest.fn())
+    auto.setEnabled(consoleDevice.id, true)
+    auto.observe([consoleDevice])
+    // Still "available" in Home Assistant, but the last check failed.
+    auto.observe([{ ...consoleDevice, checkFailures: 1 }])
+    expect(launch).not.toHaveBeenCalled()
+    auto.observe([{ ...consoleDevice, checkFailures: 0 }])
+    expect(launch).toHaveBeenCalledTimes(1)
+  })
+
   it("treats a console first seen awake after start-up as a wake", () => {
     let clock = 1_000
     const launch = jest

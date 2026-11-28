@@ -298,7 +298,13 @@ export function createMinionAutostart(
         latest.set(id, device)
         if (enableAll && !enabled.has(id)) enabled.set(id, Symbol())
         const wasAwake = awake.get(id)
-        const isAwake = device.available && device.status === "AWAKE"
+        // A failed check counts as not awake here, even while Home Assistant
+        // still shows the console (one failure is tolerated there): a quick
+        // restart is offline for about 20 s, inside that tolerance.
+        const isAwake =
+          device.available &&
+          device.status === "AWAKE" &&
+          !(device.checkFailures ?? 0)
         awake.set(id, isAwake)
         const optIn = enabled.get(id)
         const woke =
