@@ -111,6 +111,11 @@ export function resolveAutostartOptions(
 
 // The tile title sits in a different place on each home tab. Games uses
 // Reactor's default region; the Media region was measured on the console.
+// Left presses that reach the start of a home row from anywhere on it (the
+// row does not wrap, so extra presses stay on the first tile). The walk then
+// goes right, so a tile left of where the focus landed is still found.
+export const ROW_START_PRESSES = 15
+
 export function buildAutostartMacro({
   title,
   readings,
@@ -145,6 +150,7 @@ export function buildAutostartMacro({
             { button: "down", wait_ms: 400 },
           ]
         : []),
+      { button: "left", wait_ms: 200, repeat: ROW_START_PRESSES },
       select,
       { action: "wait", ms: 2000 },
     ],

@@ -19,6 +19,7 @@ import {
   decodePlayactorRegistrationKey,
   probePort,
   resolveAutostartOptions,
+  ROW_START_PRESSES,
   runningGame,
   shouldSkipForGame,
   STARTUP_GRACE_MS,
@@ -252,6 +253,20 @@ describe("Autostart options", () => {
         region: { x: 55, y: 237, w: 240, h: 26 },
       }),
     )
+  })
+
+  it("goes to the start of the row before walking right to the title", () => {
+    for (const tab of ["Games", "Media"]) {
+      const { steps } = buildAutostartMacro(resolveAutostartOptions({ tab }))
+      const select = steps.findIndex(
+        (step) => "action" in step && step.action === "select_title",
+      )
+      expect(steps[select - 1]).toEqual({
+        button: "left",
+        wait_ms: 200,
+        repeat: ROW_START_PRESSES,
+      })
+    }
   })
 
   it("presses PS then goes Home before the menu when go home first is on", () => {
