@@ -26,38 +26,69 @@ Integrate your Sony Playstation 5 devices with Home Assistant using MQTT.
 
 ## About this fork
 
-This fork of [FunkeyFlo/ps5-mqtt](https://github.com/FunkeyFlo/ps5-mqtt) opens
-a game or app on the PS5 when the console wakes up. Everything else works the
-same as upstream.
+This is a fork of [FunkeyFlo/ps5-mqtt](https://github.com/FunkeyFlo/ps5-mqtt).
+It adds the features below and keeps everything else as upstream has it. All
+new options are in the add-on's Configuration tab; see
+[the documentation](docs/DOCS.md).
 
-When a PS5 wakes and autostart is enabled in the add-on options, the add-on:
+### Open a game or app on wake
 
-1. Waits for the configured delay.
-2. Checks that the console is awake and that no game is running. Background
-   games are only visible through PSN presence, which needs a PSN account in the
-   add-on.
-3. Tries to connect to a port on the PS5 (50431 by default). It goes on only if
-   the PS5 refuses the connection, so an app that's already running isn't
-   opened twice. This also catches homebrew like PS5Upload Minion, which PSN
-   doesn't see.
-4. Opens a short Remote Play session with the console's existing registration
-   and uses [Reactor](https://gitlab.com/psreactor/core) to go to the Games or
-   Media tab and select the tile by name. With `go_home_first` on, it presses PS
-   and goes to the Home screen first, so it can start from inside a game.
+When a PS5 wakes, the add-on can open a game or app for you. It waits for the
+configured delay, then checks that the console is awake, that no game is
+running, and that a chosen port on the PS5 refuses a connection (so an app
+that is already running isn't opened twice). It then opens a short Remote Play
+session with the console's existing registration and uses
+[Reactor](https://gitlab.com/psreactor/core) to go to the Games or Media tab,
+start from the first tile and step right until it finds the title.
 
-Pick the tab from a dropdown and set the title, delay, port and game options in
-the add-on's `autostart` options. The title can match the whole tile name or
-just its start, so `Ratchet & Clank` opens Ratchet & Clank: Rift Apart, the
-default. See [the documentation](docs/DOCS.md) for the options.
+- Pick the tab from a dropdown and type the title. "Starts with" matching
+  lets `WebKit Autoloader` open "WebKit Autoloader v0.8.2" whatever the
+  version.
+- `go_home_first` presses PS and goes Home first, to start from inside a game.
+- A quick console restart counts as a wake, and so does a console first seen
+  awake after the add-on has been running for 30 seconds.
+- When a launch fails, the add-on log shows the end of Reactor's output, and
+  the screen Reactor refused is saved to `/config/ps5-mqtt/screenshots`.
+- The running-game check needs a PSN account in `psn_accounts`. The PS5 does
+  not report background games itself, and homebrew never shows up, so use the
+  port check for homebrew.
 
 Starts-with matching needs a patched Reactor build, made from
 `add-ons/common/reactor/title-prefix.patch` by `add-ons/common/reactor/build.sh`
-(linux-arm64). The same change is proposed upstream.
+(linux-arm64 only; amd64 keeps the release binary and exact matching). The
+change is proposed upstream in
+[psreactor/core!1](https://gitlab.com/psreactor/core/-/merge_requests/1).
 
-The Media path has been tested on a console with PS5Upload Minion. The Games
-path uses Reactor's default title position and hasn't been tested yet. A
-controller signed in to the same profile can disconnect during the Remote Play
-session.
+### Smart device checks
+
+Upstream checks every console every `device_check_interval`, awake or not.
+With `smart_check` enabled, the add-on checks every `idle_interval` while no
+console is awake. It goes back to the normal interval for a few minutes,
+starting with an immediate check, when a Home Assistant trigger fires (for
+example a receiver switching to the PS5's input), when Home Assistant sends a
+wake, or when anything is published to `ps5-mqtt/check_now`. Home Assistant
+watches the triggers, so no extra traffic reaches the consoles. Off by
+default.
+
+### Standby fixes
+
+- playactor is killed outright when a power command times out. Upstream's
+  shelljs timeout killed only its helper and left playactor running, still
+  holding the console's Remote Play session, so every retry failed with
+  "Remote is already in use".
+- Standby also retries "Remote is already in use", which the console returns
+  for up to a minute after it rejects a session, and the retry window now has
+  a third, 60-second pause.
+
+### Known issues
+
+- Standby can still hang right after Reactor has used Remote Play. It
+  recovers on a later retry or after a console restart.
+- The Media tab is tested on a console with PS5Upload Minion and WebKit
+  Autoloader. The Games tab uses Reactor's default title position and is
+  untested.
+- A controller signed in to the same profile can disconnect during the Remote
+  Play session.
 
 ## Features
 
