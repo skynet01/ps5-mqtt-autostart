@@ -109,13 +109,9 @@ export function resolveAutostartOptions(
   }
 }
 
-// The tile title sits in a different place on each home tab. Games uses
-// Reactor's default region; the Media region was measured on the console.
-// Left presses that reach the start of a home row from anywhere on it (the
-// row does not wrap, so extra presses stay on the first tile). The walk then
-// goes right, so a tile left of where the focus landed is still found.
-export const ROW_START_PRESSES = 15
-
+// Both tabs read the small label beside the focused tile (Reactor's default
+// region). The large title lower on the Media page is drawn late, and not at
+// all for some tiles, so a walk reading it went past the wanted tile.
 export function buildAutostartMacro({
   title,
   readings,
@@ -128,7 +124,6 @@ export function buildAutostartMacro({
     title,
     ...(readings.length ? { readings } : {}),
     ...(titlePrefix ? { title_match: "prefix" } : {}),
-    ...(tab === "media" ? { region: { x: 55, y: 237, w: 240, h: 26 } } : {}),
     max_moves: 20,
   }
   return {
@@ -152,7 +147,6 @@ export function buildAutostartMacro({
             { button: "down", wait_ms: 400 },
           ]
         : []),
-      { button: "left", wait_ms: 200, repeat: ROW_START_PRESSES },
       select,
       { action: "wait", ms: 2000 },
     ],

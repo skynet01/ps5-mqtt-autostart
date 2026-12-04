@@ -19,7 +19,6 @@ import {
   decodePlayactorRegistrationKey,
   probePort,
   resolveAutostartOptions,
-  ROW_START_PRESSES,
   runningGame,
   shouldSkipForGame,
   STARTUP_GRACE_MS,
@@ -270,7 +269,6 @@ describe("Autostart options", () => {
         action: "select_title",
         title: "PS5Upload Minion",
         readings: ["PS5 Upload Minion"],
-        region: { x: 55, y: 237, w: 240, h: 26 },
       }),
     )
   })
@@ -285,17 +283,16 @@ describe("Autostart options", () => {
     ])
   })
 
-  it("goes to the start of the row before walking right to the title", () => {
+  it("reads the label beside the focused tile on both tabs", () => {
     for (const tab of ["Games", "Media"]) {
       const { steps } = buildAutostartMacro(resolveAutostartOptions({ tab }))
-      const select = steps.findIndex(
+      const select = steps.find(
         (step) => "action" in step && step.action === "select_title",
       )
-      expect(steps[select - 1]).toEqual({
-        button: "left",
-        wait_ms: 200,
-        repeat: ROW_START_PRESSES,
-      })
+      expect(select).not.toHaveProperty("region")
+      expect(steps).not.toContainEqual(
+        expect.objectContaining({ button: "left" }),
+      )
     }
   })
 
