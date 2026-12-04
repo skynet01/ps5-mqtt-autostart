@@ -39,8 +39,7 @@ account the check only catches a game the console reports in the foreground.
 
 With `title_match: Starts with`, the first tile whose name starts with the
 title, followed by a space, punctuation or the end of the name, opens. This
-helps with long names and version numbers: `WebKit Autoloader` matches
-"WebKit Autoloader v0.8.2". The add-on's patched Reactor build (arm64 only)
+helps with long names and version numbers: `My App` matches "My App v1.2.3". The add-on's patched Reactor build (arm64 only)
 provides this; the official Reactor release only matches whole names.
 
 When a launch fails, the add-on log shows the end of Reactor's output,

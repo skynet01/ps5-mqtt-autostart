@@ -42,8 +42,7 @@ session with the console's existing registration and uses
 start from the first tile and step right until it finds the title.
 
 - Pick the tab from a dropdown and type the title. "Starts with" matching
-  lets `WebKit Autoloader` open "WebKit Autoloader v0.8.2" whatever the
-  version.
+  lets `My App` open "My App v1.2.3" whatever the version.
 - `go_home_first` presses PS and goes Home first, to start from inside a game.
 - A quick console restart counts as a wake, and so does a console first seen
   awake after the add-on has been running for 30 seconds.
@@ -84,9 +83,8 @@ default.
 
 - Standby can still hang right after Reactor has used Remote Play. It
   recovers on a later retry or after a console restart.
-- The Media tab is tested on a console with PS5Upload Minion and WebKit
-  Autoloader. The Games tab uses Reactor's default title position and is
-  untested.
+- The Media tab is tested on a console with homebrew apps. The Games tab
+  is untested.
 - A controller signed in to the same profile can disconnect during the Remote
   Play session.
 
