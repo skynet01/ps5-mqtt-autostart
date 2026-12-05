@@ -1,124 +1,136 @@
 <div align="center">
     <img src="./add-ons/ps5-mqtt/logo.png" />
-    <br>
-    <br>
-    <div style="display: flex;">
-        <a href="https://github.com/FunkeyFlo/ps5-mqtt/releases">
-            <img src="https://img.shields.io/github/release/FunkeyFlo/ps5-mqtt.svg">
-        </a>
-        <a href="https://github.com/sponsors/FunkeyFlo">
-            <img src="https://img.shields.io/github/sponsors/FunkeyFlo?logo=githubsponsors&label=FunkeyFlo">
-        </a>
-        <a href="https://github.com/sponsors/andrew-codes">
-            <img src="https://img.shields.io/github/sponsors/andrew-codes?logo=githubsponsors&label=andrew-codes">
-        </a>
-        <a href="#">
-            <img src="https://img.shields.io/maintenance/yes/2026.svg">
-        </a>
-        <a href="https://github.com/FunkeyFlo/ps5-mqtt/LICENSE.md">
-            <img src="https://img.shields.io/github/license/hassio-addons/addon-ssh.svg">
-        </a>
-    </div>
-    <h1>PS5 MQTT</h1>
+    <h1>PS5 MQTT Autoloader</h1>
 </div>
 
-Integrate your Sony Playstation 5 devices with Home Assistant using MQTT.
-
-## About this fork
+Control your PS5 from Home Assistant over MQTT, and have it open a game or app
+every time it wakes up.
 
 This is a fork of [FunkeyFlo/ps5-mqtt](https://github.com/FunkeyFlo/ps5-mqtt).
-It adds the features below and keeps everything else as upstream has it. All
-new options are in the add-on's Configuration tab; see
-[the documentation](docs/DOCS.md).
+Power control, discovery and PSN presence work the same as upstream. The fork
+adds autostart on wake, smarter device checks and a few standby fixes.
 
-### Open a game or app on wake
+![Supports aarch64 Architecture][aarch64-shield]
+![Supports amd64 Architecture][amd64-shield]
 
-When a PS5 wakes, the add-on can open a game or app for you. It waits for the
-configured delay, then checks that the console is awake, that no game is
-running, and that a chosen port on the PS5 refuses a connection (so an app
-that is already running isn't opened twice). It then opens a short Remote Play
-session with the console's existing registration and uses
-[Reactor](https://gitlab.com/psreactor/core) to go to the Games or Media tab,
-start from the first tile and step right until it finds the title.
+![Autostart settings in the add-on's Configuration tab](docs/images/autostart-settings.png)
 
-- Pick the tab from a dropdown and type the title. "Starts with" matching
-  lets `My App` open "My App v1.2.3" whatever the version.
-- `go_home_first` presses PS and goes Home first, to start from inside a game.
-- A quick console restart counts as a wake, and so does a console first seen
-  awake after the add-on has been running for 30 seconds.
-- When a launch fails, the add-on log shows the end of Reactor's output, and
-  the screen Reactor refused is saved to `/config/ps5-mqtt/screenshots`.
-- The running-game check needs a PSN account in `psn_accounts`. The PS5 does
-  not report background games itself, and homebrew never shows up, so use the
-  port check for homebrew.
+## Install
 
-Starts-with matching needs a patched Reactor build, made from
-`add-ons/common/reactor/title-prefix.patch` by `add-ons/common/reactor/build.sh`
-(linux-arm64 only; amd64 keeps the release binary and exact matching). The
-change is proposed upstream in
-[psreactor/core!1](https://gitlab.com/psreactor/core/-/merge_requests/1).
+[![Open your Home Assistant instance and show the add add-on repository dialog with this repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fskynet01%2Fps5-mqtt-autostart)
 
-### Smart device checks
+1. Install an [MQTT broker][mqtt-broker] if you don't have one yet.
+2. In Home Assistant, go to **Settings > Apps > App store**, open the menu
+   (top right) and pick **Repositories**. Add this URL:
+
+   ```
+   https://github.com/skynet01/ps5-mqtt-autostart
+   ```
+
+3. Install **PS5 MQTT Autoloader**. Home Assistant builds it on your machine,
+   which takes about 5 minutes on a Raspberry Pi.
+4. Start it, open its web UI and sign in to each PS5 for Remote Play.
+5. In **Configuration**, turn on **Open an app on wake** and set the title.
+
+Entities show up through MQTT discovery, so that needs to be on in Home
+Assistant. If you already run upstream PS5 MQTT, stop it first: both talk to
+the same consoles.
+
+## How autostart works
+
+- The add-on watches each PS5. When one goes from asleep or off to awake, it
+  starts a launch. A quick console restart counts as a wake too.
+- It waits for the configured delay, then checks that the console is still
+  awake.
+- It checks the port you set. If the PS5 accepts a connection there, the app
+  is probably already running and the launch stops. It only goes ahead when
+  the PS5 refuses the connection.
+- With **Skip if a game is running** on, it stops if a game is running.
+  This needs a PSN account in `psn_accounts`, since the PS5 doesn't report
+  background games and PSN never shows homebrew.
+- It opens a short Remote Play session with the console's existing pairing and
+  uses [Reactor](https://gitlab.com/psreactor/core) to press buttons on the
+  PS5.
+- With **Go home first** on, it presses PS and goes to the Home screen, so it
+  can start from inside a game.
+- It opens the Games or Media tab, starts on the first tile and steps right,
+  reading each tile's name until one matches the title.
+- On a match it presses Cross and the session closes. If nothing matches, it
+  presses nothing. The log shows what it read, and the last screen it saw is
+  saved to `/config/ps5-mqtt/screenshots` (the newest 20 are kept).
+
+## Settings
+
+All settings are in the add-on's **Configuration** tab.
+
+### Open an app on wake (`autostart`)
+
+| Setting                                            | Default         | What it does                                                                                                                                |
+| -------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enabled (`enabled`)                                | Off             | Turns autostart on or off for every PS5.                                                                                                    |
+| Home tab (`tab`)                                   | Games           | The home screen tab the tile is on: Games or Media.                                                                                         |
+| Game or app title (`title`)                        | Ratchet & Clank | The tile's name as the PS5 shows it, or its start.                                                                                          |
+| Title match (`title_match`)                        | Starts with     | **Starts with** opens the first tile whose name starts with the title, so `My App` matches "My App v1.2.3". **Exact** needs the whole name. |
+| Delay (`delay_seconds`)                            | 0               | Seconds to wait after the wake before checking and launching (0 to 300).                                                                    |
+| Port to check (`probe_port`)                       | 50431           | The launch goes ahead only if the PS5 refuses a connection on this port. Pick a port the app opens while it runs. 0 turns the check off.    |
+| Skip if a game is running (`skip_if_game_running`) | Off             | Don't launch over a running game. Needs a PSN account in `psn_accounts`.                                                                    |
+| Go home first (`go_home_first`)                    | Off             | Press PS and go Home before opening the tab. To launch over a running game, turn this on and the skip setting off.                          |
+
+### Smart device checks (`smart_check`)
 
 Upstream checks every console every `device_check_interval`, awake or not.
-With `smart_check` enabled, the add-on checks every `idle_interval` while no
-console is awake. It goes back to the normal interval for a few minutes,
-starting with an immediate check, when a Home Assistant trigger fires (for
-example a receiver switching to the PS5's input), when Home Assistant sends a
-wake, or when anything is published to `ps5-mqtt/check_now`. Home Assistant
-watches the triggers, so no extra traffic reaches the consoles. Off by
-default.
+This lets the add-on check less often while every console is asleep.
 
-### Standby fixes
+| Setting                           | Default | What it does                                                                                                                                                                                 |
+| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enabled (`enabled`)               | Off     | Off keeps checking on the normal interval all the time.                                                                                                                                      |
+| Idle interval (`idle_interval`)   | 60000   | Milliseconds between checks while no PS5 is awake.                                                                                                                                           |
+| Boost duration (`boost_duration`) | 180000  | Milliseconds of normal-interval checks after a trigger.                                                                                                                                      |
+| Triggers (`triggers`)             | None    | Home Assistant entities that hint a PS5 is about to be used. Each has an `entity_id`, plus an optional `attribute` and `value`, for example a receiver whose `source` becomes the PS5 input. |
 
-- playactor is killed outright when a power command times out. Upstream's
-  shelljs timeout killed only its helper and left playactor running, still
-  holding the console's Remote Play session, so every retry failed with
-  "Remote is already in use".
-- Standby also retries "Remote is already in use", which the console returns
-  for up to a minute after it rejects a session, and the retry window now has
-  a third, 60-second pause.
+A boost (an immediate check, then the normal interval) also starts when Home
+Assistant sends a wake, or when anything is published to `ps5-mqtt/check_now`.
+Home Assistant watches the triggers itself, so the consoles get no extra
+traffic. A PS5 woken with its controller and no trigger is noticed within the
+idle interval.
 
-### Known issues
+The rest of the options are upstream's, described in
+[the documentation][ha-docs].
 
-- Standby can still hang right after Reactor has used Remote Play. It
-  recovers on a later retry or after a console restart.
-- The Media tab is tested on a console with homebrew apps. The Games tab
-  is untested.
-- A controller signed in to the same profile can disconnect during the Remote
-  Play session.
+## Other changes from upstream
 
-## Features
+- Standby kills playactor outright when it times out. Upstream left it running
+  and holding the console's Remote Play session, so every retry got "Remote is
+  already in use".
+- Standby retries "Remote is already in use", which the PS5 returns for up to a
+  minute after it rejects a session.
+- Starts-with matching uses Reactor v0.1.0 with
+  [one patch](add-ons/common/reactor/title-prefix.patch), built for arm64 and
+  downloaded during install. On amd64 the add-on uses the official Reactor
+  build, which only does exact matching. The patch is proposed upstream in
+  [psreactor/core!1](https://gitlab.com/psreactor/core/-/merge_requests/1).
+- playactor is pinned to 0.4.1 with the standby login fix applied.
 
-The following features have been implemented or are planned for future implementation.
+## Known issues
 
-| Feature                                            | Implemented |
-| -------------------------------------------------- | ----------- |
-| Power; Wake/Standby (rest mode)                    | ✔           |
-| Discover Playstation 5 devices on local network    | ✔           |
-| [Web UI for acquiring credentials][credentials-ui] | ✔           |
-| Match [PSN account activity][1.0.0] to device      | ✔           |
+- Standby can hang right after Reactor has used Remote Play. A later retry or a
+  console restart clears it.
+- The Media tab is tested with homebrew apps. The Games tab isn't tested yet.
+- A controller signed in to the same PS5 profile can disconnect during the
+  Remote Play session.
 
-## Installation
+## Versions and changelog
 
-1. Install an [MQTT broker][mqtt-broker], if you haven't already.
-2. Add the repository to Home Assistant using the repository's url or by pressing the _add-repostory_ button above.
-3. Install the PS5 MQTT add-on. **Not the edge version!**.
-4. Configure the add-on as described in the [documentation][ha-docs].
-5. Start the add-on.
-6. Use the web-ui to authenticate with each PlayStation device.
+Versions end in `-autoloader`. Each release of this fork bumps the patch
+number, and the changelog says which upstream release it is based on. The
+first fork release is `1.9.4-autoloader`, based on upstream 1.9.3.
 
-The MQTT entities will be created automatically when a new device is discovered on your network.
-
-_Note: this does require MQTT auto-discovery to be enabled._
+See [CHANGELOG.md](add-ons/ps5-mqtt/CHANGELOG.md). Home Assistant shows it in
+the add-on's update dialog too.
 
 ## Using the add-on with Home Assistant Core (`Docker`)
 
 This bit of [documentation][docker-docs] should get you on your way! 😻
-
-## Support the project!
-
-If you enjoy the project, please consider sponsoring further development! 💕
 
 ## FAQ
 
@@ -134,9 +146,9 @@ Double check that you've enabled all required remote play features [as described
 
 There already is a great [Home Assistant integration][ha-ps4] that supports more functionality for PS4 devices like starting games. However, users have reported that this add-on detects Awake/Standby changes faster than the existing integration. So if you want you can use this add-on next to the existing integration or instead of it, if you are only interested in Standby/Awake.
 
-## Thanks & Credits
+## Thanks & credits
 
-This project was created and is maintained by [FunkeyFlo][ff-user], with ongoing development contributions from [andrew-codes][ac-user]. 🙏
+PS5 MQTT was created and is maintained by [FunkeyFlo][ff-user], with ongoing development contributions from [andrew-codes][ac-user]. 🙏
 
 The initial MQTT implementation for tracking device power was based on the work done by [andrew-codes][ac-user] and can be found in [this repository][ac-repo].
 
@@ -147,7 +159,7 @@ The initial MQTT implementation for tracking device power was based on the work 
 [credentials-ui]: https://community.home-assistant.io/t/ps5-mqtt-control-playstation-5-devices-using-mqtt/441141#impressions-1
 [discord]: https://discord.gg/BnmvYHvz5N
 [docker-docs]: ./docs/DOCKER.md
-[ha-docs]: ./add-ons/ps5-mqtt/DOCS.md
+[ha-docs]: ./docs/DOCS.md
 [ff-user]: https://github.com/FunkeyFlo
 [ac-repo]: https://github.com/andrew-codes/home-automation
 [ac-user]: https://github.com/andrew-codes

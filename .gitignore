@@ -19,3 +19,7 @@ coverage
 !.yarn/sdks
 !.yarn/versions
 add-ons/common/reactor/out/
+
+# The add-on image is built from this prebuilt copy (scripts/package-addon.sh).
+!add-ons/ps5-mqtt/app/
+!add-ons/ps5-mqtt/app/**

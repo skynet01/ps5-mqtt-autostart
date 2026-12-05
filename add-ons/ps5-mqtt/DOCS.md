@@ -1,5 +1,87 @@
 # Configuration
 
+## Open a game or app on wake
+
+Autostart is set in the add-on's **autostart** options and applies to every
+PS5 the add-on finds. Turn it off with `enabled: false`. A console that is
+already on when the add-on starts isn't treated as a wake.
+
+When the PS5 wakes, PS5 MQTT waits for the configured delay. It then checks
+that the console is awake, that no game is running and that the probe port is
+closed. If all three pass, it uses the console's existing Remote Play
+registration to open the chosen home tab and find the tile by name. The game or
+app needs to be installed on the console. A Remote Play session can interrupt a
+controller signed in to the same profile. The add-on includes
+[Reactor 0.1.0](https://gitlab.com/psreactor/core/-/tree/v0.1.0) for this step.
+
+Set what opens under the add-on's **autostart** options:
+
+```yaml
+autostart:
+  enabled: true # autostart on or off for every PS5
+  tab: Games # Games or Media: the home tab the tile is on
+  title: "Ratchet & Clank" # the tile's name as the PS5 shows it, or its start
+  title_match: Starts with # or Exact: the whole name must match
+  delay_seconds: 0 # wait this long after the wake (0-300)
+  probe_port: 50431 # skip if the PS5 accepts a connection here; 0 = off
+  skip_if_game_running: false # skip when a game is running (needs PSN)
+  go_home_first: false # press PS, then go Home, before opening the tab
+```
+
+The probe only lets the launch go ahead when the PS5 refuses the connection. A
+timeout or any other network error also skips the launch.
+
+The PS5 doesn't report a game running in the background, so the game check
+relies on PSN presence and only works with a PSN account in `psn_accounts`.
+That's why it's off by default.
+PSN presence doesn't show homebrew; use the probe port for that. Without a PSN
+account the check only catches a game the console reports in the foreground.
+
+With `title_match: Starts with`, the first tile whose name starts with the
+title, followed by a space, punctuation or the end of the name, opens. This
+helps with long names and version numbers: `My App` matches "My App v1.2.3". The add-on's patched Reactor build (arm64 only)
+provides this; the official Reactor release only matches whole names.
+
+When a launch fails, the add-on log shows the end of Reactor's output,
+including what it read on screen.
+
+To open the app over a running game, turn `go_home_first` on and
+`skip_if_game_running` off. With `go_home_first` on alone, a detected game
+still skips the launch.
+
+## Smart device checks
+
+PS5 MQTT checks each console every `device_check_interval` to see whether it
+is on. With `smart_check` enabled, it checks every `idle_interval` instead
+while no console is awake. It goes back to the normal interval for
+`boost_duration`, starting with an immediate check, when:
+
+- one of the `triggers` fires in Home Assistant,
+- Home Assistant sends a wake command, or
+- anything is published to `ps5-mqtt/check_now`.
+
+While a console is awake the normal interval always applies, so standby is
+noticed quickly.
+
+```yaml
+smart_check:
+  enabled: true
+  idle_interval: 60000 # ms between checks while no console is awake
+  boost_duration: 180000 # ms on the normal interval after a trigger
+  triggers:
+    - entity_id: media_player.living_room_receiver
+      attribute: source # optional; leave out to react to the state
+      value: PS5 # optional; leave out to react to any change
+```
+
+Triggers use the add-on's Home Assistant API access, so Home Assistant does
+the watching and the consoles are not checked more often. Outside the add-on
+(plain Docker), publish to `ps5-mqtt/check_now` from an automation instead.
+
+The trade-off: a console woken some other way (its controller, with no
+trigger) is noticed within `idle_interval` rather than within
+`device_check_interval`.
+
 ## Example Configuration
 
 ```yaml
