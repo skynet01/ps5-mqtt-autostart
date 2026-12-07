@@ -9,8 +9,8 @@ Based on upstream PS5 MQTT 1.9.3.
 
 ### Changed
 
-- The after-launch actions are separate, optional switches: **Go to Games
-  tab** (`go_to_games`) and **Restart if port is closed**
+- The after-launch actions are separate, optional switches: **Go to games
+  tab after successful launch** (`go_to_games`) and **Restart if port is closed**
   (`restart_if_port_closed`), both off by default. **Wait after launch**
   (`verify_seconds`) sets the wait before they run. In 1.9.5 a wait above 0
   turned both on.
