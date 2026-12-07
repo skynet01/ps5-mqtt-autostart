@@ -27,6 +27,9 @@ Based on upstream PS5 MQTT 1.9.3.
 - If the PS5 ends Remote Play before anything is clicked (it can right after
   a cold boot), the launch tries once more 5 s later.
 - Smart-check boosts show in the log (`@ha:ps5:smart-check`).
+- Smart checks no longer wait the idle interval right after start-up, before
+  discovery has found the consoles; a PS5 restart in that first minute was
+  missed.
 
 ## 1.9.4-autoloader - 2026-12-05
 

@@ -49,6 +49,16 @@ describe("Poll devices saga", () => {
       .is(put(checkDevicesState()))
   })
 
+  test("keeps the normal interval before any console is known", () => {
+    testSaga(pollDevices)
+      .next()
+      .next(smart)
+      .next(boost(false))
+      .next()
+      .next([])
+      .is(delay(7000))
+  })
+
   test("keeps the normal interval while a console is awake", () => {
     testSaga(pollDevices)
       .next()

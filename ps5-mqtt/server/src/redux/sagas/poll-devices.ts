@@ -21,11 +21,15 @@ function* pollDevices() {
       yield put(checkDevicesState())
 
       // Smart checks: the normal interval while a console is awake (so
-      // standby is still noticed quickly) or a boost is running; otherwise
-      // the slower idle interval.
+      // standby is still noticed quickly), a boost is running, or no console
+      // is known yet (discovery still running at start-up); otherwise the
+      // slower idle interval.
       if (smartCheck && boost && !boost.active()) {
         const devices: Device[] = yield select(getDeviceList)
-        if (!devices.some((d) => d.available && d.status === "AWAKE")) {
+        if (
+          devices.length > 0 &&
+          !devices.some((d) => d.available && d.status === "AWAKE")
+        ) {
           interval = smartCheck.idleInterval
         }
       }
