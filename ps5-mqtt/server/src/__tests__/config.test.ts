@@ -139,3 +139,28 @@ describe("Configuration", () => {
     }
   })
 })
+
+describe("flattenOptionGroups", () => {
+  it("moves the ps5 and advanced groups to top-level options", () => {
+    const { flattenOptionGroups } =
+      jest.requireActual<typeof import("../config")>("../config")
+    expect(
+      flattenOptionGroups({
+        mqtt: {},
+        device_check_interval: 5000,
+        ps5: {
+          power_off: "Turn off",
+          include_ps4_devices: false,
+          login_passcode: null,
+        },
+        advanced: { logger: "@ha:ps5:*", device_check_interval: 7000 },
+      }),
+    ).toEqual({
+      mqtt: {},
+      device_check_interval: 7000,
+      power_off: "Turn off",
+      include_ps4_devices: false,
+      logger: "@ha:ps5:*",
+    })
+  })
+})

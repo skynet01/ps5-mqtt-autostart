@@ -23,19 +23,7 @@ map:
 homeassistant_api: true
 options:
   mqtt: {}
-  logger: "@ha:ps5:*"
-  device_check_interval: 5000
-  device_discovery_interval: 60000
-  account_check_interval: 5000
-  account_idle_check_interval: 60000
-  include_ps4_devices: false
   psn_accounts: []
-  power_off: Rest mode
-  smart_check:
-    enabled: false
-    idle_interval: 60000
-    boost_duration: 180000
-    triggers: []
   autostart:
     enabled: false
     tab: Games
@@ -48,6 +36,20 @@ options:
     verify_seconds: 0
     go_to_games: false
     restart_if_port_closed: false
+  smart_check:
+    enabled: false
+    idle_interval: 60000
+    boost_duration: 180000
+    triggers: []
+  ps5:
+    power_off: Rest mode
+    include_ps4_devices: false
+  advanced:
+    logger: "@ha:ps5:*"
+    device_check_interval: 5000
+    device_discovery_interval: 60000
+    account_check_interval: 5000
+    account_idle_check_interval: 60000
 schema:
   mqtt:
     host: str?
@@ -60,23 +62,6 @@ schema:
       npsso: str
       preferred_ps5: str?
       preferred_ps4: str?
-  logger: str?
-  device_discovery_broadcast_address: str?
-  device_check_interval: int
-  device_discovery_interval: int
-  account_check_interval: int
-  account_idle_check_interval: int
-  include_ps4_devices: bool
-  login_passcode: str?
-  power_off: list(Rest mode|Turn off)?
-  smart_check:
-    enabled: bool?
-    idle_interval: int(5000,600000)?
-    boost_duration: int(10000,3600000)?
-    triggers:
-      - entity_id: str
-        attribute: str?
-        value: str?
   autostart:
     enabled: bool?
     tab: list(Games|Media)
@@ -89,4 +74,23 @@ schema:
     verify_seconds: int(0,600)?
     go_to_games: bool?
     restart_if_port_closed: bool?
+  smart_check:
+    enabled: bool?
+    idle_interval: int(5000,600000)?
+    boost_duration: int(10000,3600000)?
+    triggers:
+      - entity_id: str
+        attribute: str?
+        value: str?
+  ps5:
+    power_off: list(Rest mode|Turn off)?
+    include_ps4_devices: bool?
+    login_passcode: str?
+    device_discovery_broadcast_address: str?
+  advanced:
+    logger: str?
+    device_check_interval: int?
+    device_discovery_interval: int?
+    account_check_interval: int?
+    account_idle_check_interval: int?
 stdin: true

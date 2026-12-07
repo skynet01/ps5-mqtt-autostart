@@ -80,6 +80,29 @@ export function getAppConfig(): AppConfig {
   return lodash.merge(configFileOptions, envOptions) as AppConfig
 }
 
+// The add-on groups some options in the UI ("ps5", "advanced"). Inside the
+// app they stay top-level keys, as upstream and the Docker env config use.
+// A grouped value wins over an old top-level one.
+export function flattenOptionGroups(
+  options: Record<string, unknown>,
+): Partial<AppConfig> {
+  const { ps5, advanced, ...rest } = options as {
+    ps5?: Record<string, unknown>
+    advanced?: Record<string, unknown>
+  } & Record<string, unknown>
+  const defined = (group?: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(group ?? {}).filter(
+        ([, v]) => v !== undefined && v !== null,
+      ),
+    )
+  return {
+    ...rest,
+    ...defined(ps5),
+    ...defined(advanced),
+  } as Partial<AppConfig>
+}
+
 function getJsonConfig(configPath: string | undefined): Partial<AppConfig> {
   if (configPath === undefined || !fs.existsSync(configPath)) {
     logError(`config could not be read from '${configPath}'`)
@@ -88,8 +111,7 @@ function getJsonConfig(configPath: string | undefined): Partial<AppConfig> {
   const optionsRaw = fs.readFileSync(configPath, { encoding: "utf-8" })
   logSensitive(optionsRaw)
   try {
-    const options: AppConfig = JSON.parse(optionsRaw)
-    return options
+    return flattenOptionGroups(JSON.parse(optionsRaw))
   } catch (err) {
     logError(`Received invalid options: "${optionsRaw}".`, err)
     return {}

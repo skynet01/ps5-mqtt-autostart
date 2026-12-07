@@ -95,25 +95,29 @@ trigger) is noticed within `idle_interval` rather than within
 ## Example Configuration
 
 ```yaml
-mqtt: {}                            # [optional] MQTT connection info
+mqtt: {} # [optional] MQTT connection info
 
-logger: @ha:ps5:*                   # Will capture all events logged by PS5-MQTT
-
-device_check_interval: 5000         # Recommended interval for checking device state
-
-device_discovery_interval: 60000    # Recommended interval for discovering 'new' devices
-
-include_ps4_devices: false          # Only enable if you only require awake/standby functionality
-
-psn_accounts:                       # [optional] Add PSN accounts to match online activity to your devices
+psn_accounts: # [optional] Add PSN accounts to match online activity to your devices
   - username: MyPsnUser
-    npsso: '!secret my_npsso'       # NPSSO token (expires after two months 😢)
-    preferred_ps5: 70C881D600B0     # ID of the PS5 that will be preferred when activity can be matched to multiple PS5's
-    preferred_ps4: 60E899D600B0     # ID of the PS4 that will be preferred when activity can be matched to multiple PS4's
+    npsso: "!secret my_npsso" # NPSSO token (expires after two months 😢)
+    preferred_ps5: 70C881D600B0 # ID of the PS5 that will be preferred when activity can be matched to multiple PS5's
+    preferred_ps4: 60E899D600B0 # ID of the PS4 that will be preferred when activity can be matched to multiple PS4's
 
-account_check_interval: 5000        # Recommended interval for checking account state (don't go lower than 3000!)
-account_idle_check_interval: 60000  # Interval for checking account state while none of your consoles is awake
+ps5:
+  power_off: Rest mode # or Turn off
+  include_ps4_devices: false # Only enable if you only require awake/standby functionality
+
+advanced:
+  logger: "@ha:ps5:*" # Will capture all events logged by PS5-MQTT
+  device_check_interval: 5000 # Recommended interval for checking device state
+  device_discovery_interval: 60000 # Recommended interval for discovering 'new' devices
+  account_check_interval: 5000 # Recommended interval for checking account state (don't go lower than 3000!)
+  account_idle_check_interval: 60000 # Interval for checking account state while none of your consoles is awake
 ```
+
+In this fork `logger`, the intervals, `include_ps4_devices`, `login_passcode`
+and `device_discovery_broadcast_address` sit in the `advanced` and `ps5`
+groups. Top-level values from older versions are still read.
 
 ### `mqtt` _optional_
 

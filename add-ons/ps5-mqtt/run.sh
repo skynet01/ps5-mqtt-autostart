@@ -37,7 +37,11 @@ fi
 # configure logger
 export DEBUG="*,-mqttjs*,-mqtt-packet*,-playactor:*,-@ha:state*,-@ha:ps5:poll*,-@ha:ps5:check*"
 
-logger=$(bashio::config 'logger')
+logger=$(bashio::config 'advanced.logger')
+# Before 1.9.6 the logger was a top-level option.
+if [ -z "$logger" ] || [ "$logger" = "null" ]; then
+    logger=$(bashio::config 'logger')
+fi
 if [ -n "$logger" ] && [ "$logger" != "null" ]; then
     DEBUG="$logger"
 fi

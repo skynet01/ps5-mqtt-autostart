@@ -1,14 +1,46 @@
 configuration:
-  power_off:
-    name: Power off
+  mqtt:
+    name: MQTT (optional)
+    description: Leave empty to use the Mosquitto add-on automatically.
+  psn_accounts:
+    name: PSN accounts (optional)
     description: >-
-      "Turn off" shuts the console down fully; Home Assistant can't wake it
-      again until it's turned on with the PS button.
-  device_check_interval:
-    name: Device check interval (ms)
-    description: How often each PS5 is checked to see whether it is on.
+      Shows what each PS5 is playing and powers the "Skip if a game is running"
+      check. Everything else works without one.
+  ps5:
+    name: PS5
+    description: Power off behavior and console discovery.
+    fields:
+      power_off:
+        name: Power off
+        description: >-
+          "Turn off" shuts the console down fully; Home Assistant can't wake it
+          again until it's turned on with the PS button.
+      include_ps4_devices:
+        name: Include PS4 consoles
+      login_passcode:
+        name: Login passcode (optional)
+        description: The PS5 profile's sign-in passcode, if it has one.
+      device_discovery_broadcast_address:
+        name: Discovery address (optional)
+        description: Broadcast or console addresses to search, comma separated.
+  advanced:
+    name: Advanced
+    description: Logging and how often consoles and accounts are checked.
+    fields:
+      logger:
+        name: Log filter
+      device_check_interval:
+        name: Device check interval (ms)
+        description: How often each PS5 is checked to see whether it is on.
+      device_discovery_interval:
+        name: Discovery interval (ms)
+      account_check_interval:
+        name: Account check interval (ms)
+      account_idle_check_interval:
+        name: Account check interval while idle (ms)
   smart_check:
-    name: Smart device checks
+    name: Smart device checks (optional)
     description: >-
       Check less often while no PS5 is awake, and go back to the normal
       interval when a trigger fires, a wake is sent from Home Assistant, or
@@ -34,7 +66,7 @@ configuration:
           source, value PS5 (fires when the receiver's source becomes PS5).
           Leave value empty to fire on any change.
   autostart:
-    name: Open an app on wake
+    name: Open an app on wake (optional)
     description: Opens a game or app on the PS5 each time it wakes.
     fields:
       enabled:
@@ -72,9 +104,8 @@ configuration:
           How long to wait after opening the app before the two options below
           run. 0 turns them off.
       go_to_games:
-        name: Go to Games tab
-        description: >-
-          After the wait, if the app's port is up, go back to the Games tab.
+        name: Go to games tab after successful launch
+        description: After the wait, if the app's port is up, go back to the Games tab.
       restart_if_port_closed:
         name: Restart if port is closed
         description: >-

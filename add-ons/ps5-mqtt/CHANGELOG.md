@@ -15,6 +15,10 @@ Based on upstream PS5 MQTT 1.9.3.
   (`verify_seconds`) sets the wait before they run. In 1.9.5 a wait above 0
   turned both on.
 - Clearer descriptions for Power off and Triggers, with examples.
+- Shorter settings page: Power off, PS4 consoles, login passcode and the
+  discovery address are in a **PS5** group; the log filter and check
+  intervals are in **Advanced**. Optional groups say so in their names. After
+  updating, set any non-default intervals again under Advanced.
 
 ## 1.9.5-autoloader - 2026-12-07
 

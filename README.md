@@ -61,7 +61,7 @@ the same consoles.
   presses nothing. The log shows what it read, and the last screen it saw is
   saved to `/config/ps5-mqtt/screenshots` (the newest 20 are kept).
 - With **Wait after launch** set, it waits that long and checks the port again.
-  With **Go to Games tab** on, an open port sends the PS5 back to the Games
+  With **Go to games tab after successful launch** on, an open port sends the PS5 back to the Games
   tab. With **Restart if port is closed** on, a closed port restarts the PS5,
   which counts as a wake, so the launch runs again (at most 2 restarts in 30
   minutes).
@@ -104,13 +104,22 @@ Home Assistant watches the triggers itself, so the consoles get no extra
 traffic. A PS5 woken with its controller and no trigger is noticed within the
 idle interval.
 
-### Power off (`power_off`)
+### PS5 (`ps5`)
 
-| Setting                 | Default   | What it does                                                                                                                                                                                                             |
-| ----------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Power off (`power_off`) | Rest mode | What turning the PS5 switch off in Home Assistant does. **Turn off** shuts the console down fully through the Power menu. A fully off PS5 can't be woken over the network, so after that only its PS button turns it on. |
+| Setting                                                  | Default   | What it does                                                                                                                                                                                                             |
+| -------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Power off (`power_off`)                                  | Rest mode | What turning the PS5 switch off in Home Assistant does. **Turn off** shuts the console down fully through the Power menu. A fully off PS5 can't be woken over the network, so after that only its PS button turns it on. |
+| Include PS4 consoles (`include_ps4_devices`)             | Off       | Also find and control PS4 consoles (power only).                                                                                                                                                                         |
+| Login passcode (`login_passcode`)                        | None      | The PS5 profile's sign-in passcode, if it has one. Optional.                                                                                                                                                             |
+| Discovery address (`device_discovery_broadcast_address`) | None      | Broadcast or console addresses to search, comma separated. Optional.                                                                                                                                                     |
 
-The rest of the options are upstream's, described in
+### Advanced (`advanced`)
+
+The log filter and the device, discovery and account check intervals, in
+milliseconds. Upstream keeps these at the top level; this fork groups them so
+the settings page stays short. Older top-level values are still read.
+
+MQTT and PSN accounts are optional and work as upstream describes in
 [the documentation][ha-docs].
 
 ## Other changes from upstream
