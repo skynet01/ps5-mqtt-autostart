@@ -5,8 +5,10 @@ configuration:
   psn_accounts:
     name: PSN accounts (optional)
     description: >-
-      Shows what each PS5 is playing and powers the "Skip if a game is running"
-      check. Everything else works without one.
+      Adding an account (NPSSO token) gives you a sensor with the game each PS5
+      is playing, with its name and cover art, plus each account's online
+      status, last online time and platform. It also makes "Skip if a game is
+      running" work. Power control and autostart work without one.
   ps5:
     name: PS5
     description: Power off behavior and console discovery.
