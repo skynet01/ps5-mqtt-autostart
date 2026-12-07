@@ -26,7 +26,9 @@ autostart:
   probe_port: 50431 # skip if the PS5 accepts a connection here; 0 = off
   skip_if_game_running: false # skip when a game is running (needs PSN)
   go_home_first: false # press PS, then go Home, before opening the tab
-  verify_seconds: 0 # recheck the port this long after launch; 0 = off
+  verify_seconds: 0 # wait this long after launch before the next two run
+  go_to_games: false # then, port up: go back to the Games tab
+  restart_if_port_closed: false # then, port closed: restart the PS5
 ```
 
 The probe only lets the launch go ahead when the PS5 refuses the connection. A

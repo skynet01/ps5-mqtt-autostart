@@ -37,6 +37,9 @@ export interface AutostartOptions {
   goHomeFirst: boolean
   // After a launch, wait this long and check the port again (0 = off).
   verifyMs: number
+  // What to do after that wait; both off by default.
+  goToGames: boolean
+  restartIfPortClosed: boolean
 }
 
 export interface RawAutostartOptions {
@@ -50,6 +53,8 @@ export interface RawAutostartOptions {
   skip_if_game_running?: boolean
   go_home_first?: boolean
   verify_seconds?: number
+  go_to_games?: boolean
+  restart_if_port_closed?: boolean
 }
 
 // OCR misreadings Reactor is known to produce for a title.
@@ -69,6 +74,8 @@ export const DEFAULT_AUTOSTART: AutostartOptions = {
   skipIfGameRunning: false,
   goHomeFirst: false,
   verifyMs: 0,
+  goToGames: false,
+  restartIfPortClosed: false,
 }
 
 export function resolveAutostartOptions(
@@ -114,16 +121,24 @@ export function resolveAutostartOptions(
       Number.isFinite(raw.verify_seconds) && (raw.verify_seconds as number) > 0
         ? Math.round((raw.verify_seconds as number) * 1000)
         : 0,
+    goToGames: raw.go_to_games ?? DEFAULT_AUTOSTART.goToGames,
+    restartIfPortClosed:
+      raw.restart_if_port_closed ?? DEFAULT_AUTOSTART.restartIfPortClosed,
   }
 }
 
 export type VerifyAction = "games" | "restart" | "none"
 
-// After the verify wait: the app's port open means it started, so leave it
-// for the Games tab; refused means it didn't, so restart the console (the
-// restart is a wake, which launches it again). Anything else does nothing.
-export function verifyAction(port: PortState): VerifyAction {
-  return port === "open" ? "games" : port === "closed" ? "restart" : "none"
+// After the wait: the app's port open (or no port to check) means it
+// started, so go to the Games tab if asked; refused means it didn't, so
+// restart the console if asked (the restart is a wake, which launches again).
+export function verifyAction(
+  port: PortState | undefined,
+  { goToGames, restartIfPortClosed }: AutostartOptions,
+): VerifyAction {
+  if ((port === "open" || port === undefined) && goToGames) return "games"
+  if (port === "closed" && restartIfPortClosed) return "restart"
+  return "none"
 }
 
 // Automatic restarts allowed per window, so an app that never comes up
@@ -585,21 +600,28 @@ export function createMinionLauncher(
           })
         debug("Opened %s on %s", options.title, device.name)
 
-        if (options.verifyMs > 0 && options.probePort !== undefined) {
+        if (
+          options.verifyMs > 0 &&
+          (options.goToGames ||
+            (options.restartIfPortClosed && options.probePort !== undefined))
+        ) {
           await sleep(options.verifyMs)
           if (!stillEnabled()) return
-          const port = await probePort(
-            device.address.address,
-            options.probePort,
-            3_000,
-          )
-          const action = verifyAction(port)
+          const port =
+            options.probePort === undefined
+              ? undefined
+              : await probePort(
+                  device.address.address,
+                  options.probePort,
+                  3_000,
+                )
+          const action = verifyAction(port, options)
           debug(
-            "Verify on %s after %d ms: port %d is %s",
+            "After launch on %s (%d ms): port %s is %s",
             device.name,
             options.verifyMs,
-            options.probePort,
-            port,
+            options.probePort ?? "-",
+            port ?? "not checked",
           )
           if (action === "games") {
             // Reactor's games-menu: PS, down to the Home icon, Cross, Games.

@@ -210,6 +210,8 @@ describe("Autostart options", () => {
       skipIfGameRunning: false,
       goHomeFirst: false,
       verifyMs: 0,
+      goToGames: false,
+      restartIfPortClosed: false,
     })
   })
 
@@ -236,6 +238,8 @@ describe("Autostart options", () => {
       skipIfGameRunning: false,
       goHomeFirst: true,
       verifyMs: 0,
+      goToGames: false,
+      restartIfPortClosed: false,
     })
   })
 
@@ -425,17 +429,44 @@ describe("Failure screenshots", () => {
   })
 })
 
-describe("Verify after launch", () => {
-  it("is off by default and reads verify_seconds", () => {
-    expect(resolveAutostartOptions().verifyMs).toBe(0)
-    expect(resolveAutostartOptions({ verify_seconds: 20 }).verifyMs).toBe(20000)
+describe("After launch", () => {
+  it("is off by default and reads the wait and both switches", () => {
+    const off = resolveAutostartOptions()
+    expect([off.verifyMs, off.goToGames, off.restartIfPortClosed]).toEqual([
+      0,
+      false,
+      false,
+    ])
+    const on = resolveAutostartOptions({
+      verify_seconds: 20,
+      go_to_games: true,
+      restart_if_port_closed: true,
+    })
+    expect([on.verifyMs, on.goToGames, on.restartIfPortClosed]).toEqual([
+      20000,
+      true,
+      true,
+    ])
     expect(resolveAutostartOptions({ verify_seconds: -1 }).verifyMs).toBe(0)
   })
 
-  it("goes to Games when the port is up, restarts when refused, else nothing", () => {
-    expect(verifyAction("open")).toBe("games")
-    expect(verifyAction("closed")).toBe("restart")
-    expect(verifyAction("unknown")).toBe("none")
+  it("acts only on the switches that are on", () => {
+    const both = resolveAutostartOptions({
+      go_to_games: true,
+      restart_if_port_closed: true,
+    })
+    expect(verifyAction("open", both)).toBe("games")
+    expect(verifyAction("closed", both)).toBe("restart")
+    expect(verifyAction("unknown", both)).toBe("none")
+    expect(verifyAction(undefined, both)).toBe("games")
+
+    const gamesOnly = resolveAutostartOptions({ go_to_games: true })
+    expect(verifyAction("closed", gamesOnly)).toBe("none")
+    const restartOnly = resolveAutostartOptions({
+      restart_if_port_closed: true,
+    })
+    expect(verifyAction("open", restartOnly)).toBe("none")
+    expect(verifyAction("closed", restartOnly)).toBe("restart")
   })
 
   it("allows only a few restarts per window", () => {

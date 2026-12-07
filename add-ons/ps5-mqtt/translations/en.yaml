@@ -67,11 +67,19 @@ configuration:
           because it needs a PSN account in psn_accounts to work: the PS5
           doesn't report background games itself. Homebrew never shows up.
       verify_seconds:
-        name: Verify after (seconds)
+        name: Wait after launch (seconds)
         description: >-
-          After opening the app, wait this long and check the port again. Open
-          goes to the Games tab; refused restarts the PS5 so it tries again
-          (at most 2 restarts in 30 minutes). 0 turns this off.
+          How long to wait after opening the app before the two options below
+          run. 0 turns them off.
+      go_to_games:
+        name: Go to Games tab
+        description: >-
+          After the wait, if the app's port is up, go back to the Games tab.
+      restart_if_port_closed:
+        name: Restart if port is closed
+        description: >-
+          After the wait, if the app's port is still closed, restart the PS5 so
+          the launch runs again (at most 2 restarts in 30 minutes).
       go_home_first:
         name: Go home first
         description: >-
