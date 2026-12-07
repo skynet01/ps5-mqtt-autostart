@@ -21,6 +21,9 @@ Based on upstream PS5 MQTT 1.9.3.
   The first press comes 0.5 s after Remote Play connects (was 2 s), and a
   title match is confirmed in 0.3 s (was 0.8 s).
 - After a successful verify the PS5 goes to the Games tab.
+- If the PS5 ends Remote Play before anything is clicked (it can right after
+  a cold boot), the launch tries once more 5 s later.
+- Smart-check boosts show in the log (`@ha:ps5:smart-check`).
 
 ## 1.9.4-autoloader - 2026-12-05
 

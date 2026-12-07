@@ -14,6 +14,7 @@ import type { Device } from "../redux/types"
 import {
   buildAutostartMacro,
   createRestartBudget,
+  consoleEndedSessionEarly,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -445,5 +446,23 @@ describe("Verify after launch", () => {
     expect(budget.take()).toBe(false)
     clock = 1000
     expect(budget.take()).toBe(true)
+  })
+})
+
+describe("Early session end", () => {
+  it("retries only when the console ended Remote Play before any Cross", () => {
+    const ended =
+      "reactor [+7.7s] step 3/12: select image cc-home-icon: tile 1: no frame (session ended) | reactor [+7.7s] session failed: step 3/12 select_title: the console ended the session (Remote has disconnected)"
+    expect(consoleEndedSessionEarly(ended)).toBe(true)
+    expect(
+      consoleEndedSessionEarly(
+        "step 5/7: select entry 2: found; Cross pressed | session failed: step 6/7 select_title: the console ended the session",
+      ),
+    ).toBe(false)
+    expect(
+      consoleEndedSessionEarly(
+        'session failed: step 6/7 select_title: title "X" not found',
+      ),
+    ).toBe(false)
   })
 })

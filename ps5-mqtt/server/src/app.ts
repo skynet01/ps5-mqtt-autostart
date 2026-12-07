@@ -41,6 +41,8 @@ import { createErrorLogger } from "./util/error-logger"
 import { setupWebserver } from "./web-server"
 
 const debug = createDebugger("@ha:ps5")
+// Under @ha:ps5:* so the add-on's default logger setting shows it.
+const debugSmartCheck = createDebugger("@ha:ps5:smart-check")
 const debugMqtt = createDebugger("@ha:ps5:mqtt")
 const debugState = createDebugger("@ha:state")
 const logError = createErrorLogger()
@@ -222,13 +224,13 @@ export async function run() {
     // while, when something suggests a console is about to be used.
     const boostChecks = (reason: string) => {
       if (!settings.smartCheck) return
-      debug("Smart check boost: %s", reason)
+      debugSmartCheck("Boost: %s", reason)
       checkBoost.trigger()
       store.dispatch(boostDeviceChecks())
     }
     if (settings.smartCheck) {
-      debug(
-        "Smart checks on: idle interval %d ms, boost %d ms",
+      debugSmartCheck(
+        "On: idle interval %d ms, boost %d ms",
         settings.smartCheck.idleInterval,
         settings.smartCheck.boostDuration,
       )

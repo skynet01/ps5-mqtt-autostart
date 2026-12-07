@@ -315,6 +315,18 @@ export async function keepFailureScreenshots(
   }
 }
 
+// The console closed Remote Play before anything was pressed with Cross, as
+// it can just after a cold boot: worth one more try a few seconds later.
+export function consoleEndedSessionEarly(message: string) {
+  return (
+    /session failed: step \d+\/\d+ [a-z_]+: the console ended the session/.test(
+      message,
+    ) && !/Cross pressed/.test(message)
+  )
+}
+
+export const SESSION_RETRY_DELAY_MS = 5_000
+
 // The direct route failed at the tab switch (not on the home screen), before
 // any Cross: safe to start over on the menu route.
 export function directRouteMissedSwitch(message: string) {
@@ -499,6 +511,19 @@ export function createMinionLauncher(
             timeout: 90_000,
           })
         await play(macro)
+          .catch(async (error: unknown) => {
+            const { stderr = "" } = error as { stderr?: string }
+            if (!consoleEndedSessionEarly(stderr) || !stillEnabled())
+              throw error
+            debug(
+              "%s ended Remote Play early; trying again in %d ms",
+              device.name,
+              SESSION_RETRY_DELAY_MS,
+            )
+            await sleep(SESSION_RETRY_DELAY_MS)
+            if (!stillEnabled()) throw error
+            return play(macro)
+          })
           .catch((error: unknown) => {
             const { stderr = "" } = error as { stderr?: string }
             if (!directRouteMissedSwitch(stderr)) throw error
