@@ -3,7 +3,7 @@ configuration:
     name: MQTT (optional)
     description: Leave empty to use the Mosquitto add-on automatically.
   psn_accounts:
-    name: PSN accounts (optional)
+    name: PSN accounts (optional, adds now-playing, online status and the running-game check)
     description: >-
       Adding an account (NPSSO token) gives you a sensor with the game each PS5
       is playing, with its name and cover art, plus each account's online
