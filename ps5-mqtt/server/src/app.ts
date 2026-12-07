@@ -22,7 +22,7 @@ import reducer, {
   updateAccount,
 } from "./redux"
 import { Dispatch, SwitchStatus } from "./redux/types"
-import { watchHomeAssistantTriggers } from "./ha-triggers"
+import { homeAssistantApi, watchHomeAssistantTriggers } from "./ha-triggers"
 import {
   CHECK_BOOST,
   MQTT_CLIENT,
@@ -246,17 +246,16 @@ export async function run() {
         settings.smartCheck.idleInterval,
         settings.smartCheck.boostDuration,
       )
-      const token = process.env.SUPERVISOR_TOKEN
-      if (settings.smartCheck.triggers.length && token) {
+      const api = homeAssistantApi(process.env)
+      if (settings.smartCheck.triggers.length && api) {
         watchHomeAssistantTriggers({
-          url: "ws://supervisor/core/websocket",
-          token,
+          ...api,
           triggers: settings.smartCheck.triggers,
           onTrigger: (entityId) => boostChecks(entityId),
         })
       } else if (settings.smartCheck.triggers.length) {
         logError(
-          "Smart-check triggers need the Home Assistant API (add-on only); use the ps5-mqtt/check_now topic instead",
+          "Status-check triggers need the Home Assistant API: run as an add-on, or set HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN (or publish to ps5-mqtt/check_now instead)",
         )
       }
     }

@@ -32,6 +32,9 @@ adds autostart on wake, smarter device checks and a few standby fixes.
 4. Start it, open its web UI and sign in to each PS5 for Remote Play.
 5. In **Configuration**, turn on **Open an app on wake** and set the title.
 
+Running Home Assistant in Docker (Container) instead of Home Assistant OS? See
+[docs/DOCKER.md](docs/DOCKER.md).
+
 Entities show up through MQTT discovery, so that needs to be on in Home
 Assistant. If you already run upstream PS5 MQTT, stop it first: both talk to
 the same consoles.

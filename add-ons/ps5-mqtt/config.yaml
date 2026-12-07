@@ -1,4 +1,4 @@
-version: 1.9.6-autoloader
+version: 1.9.7-autoloader
 slug: ps5_mqtt_autoloader
 name: PS5 MQTT Autoloader
 description: Control PS5 consoles via MQTT and open a game or app on wake

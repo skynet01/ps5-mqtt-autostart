@@ -1,0 +1,5 @@
+# Build context for docker/Dockerfile: only what the image copies.
+*
+!add-ons/ps5-mqtt/app/
+!add-ons/ps5-mqtt/standby-patch.sh
+!docker/run.sh

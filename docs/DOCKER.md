@@ -1,152 +1,108 @@
-# Using the app with Docker (HA Core)
+# Running PS5 MQTT Autoloader in Docker (Home Assistant Container)
 
-There are multiple ways of using the `Docker` images created by this project with HA Core.
+Use this if you run Home Assistant in a container instead of Home Assistant OS
+or Supervised. Docker builds the image from this repository, so there is no
+image registry to pull from.
 
-This bit of documentation will outline one of those methods. Namely by creating your own startup script file.
+## Before you start
 
-## Prerequisites
+- A Linux Docker host. The container needs `network_mode: host` to find and
+  wake your consoles, and Docker only offers that on Linux.
+- An MQTT broker, with MQTT discovery turned on in Home Assistant.
+- arm64 or amd64. On amd64, Reactor is the official release build, so title
+  matching is exact only ("Starts with" needs the arm64 build).
 
-This document assumes:
+## Set it up
 
-1. That you have a basic understanding of how to use docker and `docker-compose.yml` files.
-2. That you know which **architecture** your docker instance is running on. The app supports 5 architecture types which you can find here. _You will need this in the steps described below._
-3. A linux-based docker host. The app relies on the `network_mode: host` option of docker to function and unfortunatly this option is only available on linux and not mac or windows as you can see [here][network-mode-windows].
-
-## Steps
-
-The following steps describe how you can use a `docker-compose.yml` file to start the add-on.
-
-This allows you to circumvent the default startup command, which depends on [bashio][bashio], which is only available when using the app as a Home Assistant Add-on. And instead provide the required configuration directly.
-<br><br>
-
-_Directory structure of the example._
+Make a folder with a `config` folder and a `docker-compose.yml` in it:
 
 ```
-.
-│
-├─── config                     # we will need a separate directory to use as a volume
-│
-└─── docker-compose.yml         # configuration of our container
+ps5-mqtt/
+├── config/
+└── docker-compose.yml
 ```
-
-### Create a `docker-compose.yml` file
-
-Create a `docker-compose.yml` file with the following contents.
-
-The standalone image is multi-arch, so the same `image` reference works on every supported architecture.
-
-You can find the available images [here][docker-images].
-
-#### Option 1: configuring the app through environment variables
-
-**`docker-compose.yml` example 1**
 
 ```yaml
-version: "3"
-
 services:
   ps5-mqtt:
-    container_name: PS5-MQTT # choose whatever name you like
-    image: ghcr.io/funkeyflo/ps5-mqtt:latest # you can also use a specific version
-    volumes: # we will use this volume to save credentials
-      - ./config:/config
-    network_mode: host # changing/omiting this option WILL BREAK the app.
+    container_name: ps5-mqtt
+    build:
+      context: https://github.com/skynet01/ps5-mqtt-autostart.git#minion-autostart
+      dockerfile: docker/Dockerfile
+    image: ps5-mqtt-autoloader:local
+    network_mode: host # required
+    restart: unless-stopped
+    volumes:
+      - ./config:/config # credentials, options.json, screenshots
     environment:
-      - MQTT_HOST=192.168.0.132 # (ip)address of your mqtt broker
-      - MQTT_PORT=1883 # port of your mqtt broker
-      - MQTT_USERNAME=mqttuser # username used for connecting to your mqtt broker
-      - MQTT_PASSWORD=mqttpassword # password used for connecting to your mqtt broker
-      - DISCOVERY_TOPIC=your_custom_discovery_topic # Home Assistant discovery topic. Only needs to be set if you've changed the discovery topic in Home Assistant. Default: homeassistant
-
-      - DEVICE_CHECK_INTERVAL=5000
-      - DEVICE_DISCOVERY_INTERVAL=60000
-      - ACCOUNT_CHECK_INTERVAL=5000
-      - ACCOUNT_IDLE_CHECK_INTERVAL=60000
-
-      - 'PSN_ACCOUNTS=[{"username": "MyPsnUser", "npsso":"npsso_value"}]'
-      - PSN_AUTH_STORE_DIR=/config # [optional] where persisted PSN OAuth tokens are stored; defaults to ~/.config/ps5-mqtt, which won't survive the container being recreated unless you point it at a mounted volume like this
-
-      - INCLUDE_PS4_DEVICES=false
-
-      - LOGIN_PASSCODE=2292 # [optional] profile login passcode; only needed if the console profile is passcode-protected (else standby/wake fail with PASSCODE_IS_NEEDED)
-
-      - FRONTEND_PORT=8645
-
-      - CREDENTIAL_STORAGE_PATH=/config/credentials.json
-      - DEBUG=@ha:ps5:*
-    healthcheck: # Optional add docker healthcheck as it may be important for some setups
-      test: ls -l /proc/*/exe | grep node
-      interval: 5m00s
-      timeout: 10s
-      retries: 2
-      start_period: 30s
+      - MQTT_HOST=192.168.1.10 # your broker
+      - MQTT_PORT=1883
+      - MQTT_USERNAME=mqttuser
+      - MQTT_PASSWORD=mqttpassword
+      # Optional: lets PS5 Status checking watch Home Assistant entities.
+      # Create a long-lived access token in your Home Assistant profile.
+      - HOME_ASSISTANT_URL=http://192.168.1.20:8123
+      - HOME_ASSISTANT_TOKEN=your_long_lived_token
 ```
 
-_NOTE: for more information on configuration variables please refer to the [add-on docs][add-on-docs] and the [regular startup script][regular-startup-script]._
+Start it:
 
-#### Option 2. configuring the app with a `json` file.
-
-`docker-compose.yml` example 2
-
-```yaml
-version: "3"
-
-services:
-  ps5-mqtt:
-    # ...
-    # same as Option 1.
-    # ...
-    environment:
-      - CONFIG_PATH=/config/options.json
-      - DEBUG=@ha:ps5:*
+```sh
+docker compose up -d --build
 ```
 
-**`options.json` example**
+Then open `http://<docker host>:8645`, sign in to each PS5 for Remote Play,
+and the consoles show up in Home Assistant through MQTT discovery.
+
+## Settings
+
+Upstream's environment variables still work: `DEVICE_CHECK_INTERVAL`,
+`DEVICE_DISCOVERY_INTERVAL`, `ACCOUNT_CHECK_INTERVAL`,
+`ACCOUNT_IDLE_CHECK_INTERVAL`, `INCLUDE_PS4_DEVICES`, `LOGIN_PASSCODE`,
+`PSN_ACCOUNTS`, `DISCOVERY_TOPIC` and `DEBUG`.
+
+This fork's settings go in `config/options.json`, in the same format as the
+add-on's Configuration tab (see the [main README](../README.md#settings) for
+what each one does). Leave out what you don't need:
 
 ```json
 {
-  "mqtt": {
-    "host": "192.168.0.132",
-    "port": "1883",
-    "user": "mqttuser",
-    "pass": "mqttpassword",
-    "discovery_topic": "your_custom_discovery_topic"
+  "autostart": {
+    "enabled": true,
+    "tab": "Media",
+    "title": "My App",
+    "title_match": "Starts with",
+    "delay_seconds": 0,
+    "probe_port": 0,
+    "verify_seconds": 30,
+    "go_to_games": true,
+    "restart_if_port_closed": false
   },
-
-  "device_check_interval": 5000,
-  "device_discovery_interval": 60000,
-
-  "include_ps4_devices": false,
-
-  "psn_accounts": [
-    {
-      "username": "MyPsnUser",
-      "npsso": "npsso_value"
-    }
-  ],
-
-  "account_check_interval": 5000,
-  "account_idle_check_interval": 60000,
-
-  "credentialsStoragePath": "/config/credentials.json",
-  "frontendPort": "8645"
+  "smart_check": {
+    "enabled": true,
+    "idle_interval": 60000,
+    "boost_duration": 180000,
+    "triggers": [
+      {
+        "entity_id": "media_player.receiver",
+        "attribute": "source",
+        "value": "PS5"
+      }
+    ]
+  },
+  "ps5": { "power_off": "Rest mode" },
+  "advanced": { "device_check_interval": 5000 }
 }
 ```
 
-NOTE: you can also combine `json` config and environment variables. If duplicate values are detected the environment variable value wins.
+Restart the container after editing it (`docker compose restart`).
 
-Start the docker container and proceed to the web-ui found at http://localhost:8645. From there select authenticate and complete the instructions. This will create a credentials.json file inside the /config folder.
+Status-check triggers need `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN`.
+Without them, have a Home Assistant automation publish anything to
+`ps5-mqtt/check_now` instead.
 
-From there, add the MQTT integration and follow directions. From there the PS5 should be detected in HASS.
+## Updating
 
-## Need help or have a comment?
-
-- See something in the documentation that's incorrect or missing? [Create an issue][github-issues] on github!
-
-<!-- links -->
-
-[bashio]: https://github.com/hassio-addons/bashio
-[docker-images]: https://github.com/FunkeyFlo?tab=packages&repo_name=ps5-mqtt
-[add-on-docs]: ./DOCS.md
-[network-mode-windows]: https://stackoverflow.com/questions/48915458/windows-run-docker-with-network-host-and-access-with-127-0-0-1
-[github-issues]: https://github.com/FunkeyFlo/ps5-mqtt/issues/new/choose
+```sh
+docker compose build --pull --no-cache && docker compose up -d
+```

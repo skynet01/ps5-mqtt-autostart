@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals"
 
 import {
+  homeAssistantApi,
   type MinimalSocket,
   toStateTrigger,
   watchHomeAssistantTriggers,
@@ -111,5 +112,24 @@ describe("Home Assistant triggers", () => {
     } finally {
       jest.useRealTimers()
     }
+  })
+})
+
+describe("Home Assistant API location", () => {
+  it("uses the Supervisor as an add-on, else a URL and long-lived token", () => {
+    expect(homeAssistantApi({ SUPERVISOR_TOKEN: "s" })).toEqual({
+      url: "ws://supervisor/core/websocket",
+      token: "s",
+    })
+    expect(
+      homeAssistantApi({
+        HOME_ASSISTANT_URL: "https://ha.example.com:8123/",
+        HOME_ASSISTANT_TOKEN: "t",
+      }),
+    ).toEqual({ url: "wss://ha.example.com:8123/api/websocket", token: "t" })
+    expect(
+      homeAssistantApi({ HOME_ASSISTANT_URL: "http://192.0.2.5:8123" }),
+    ).toBeUndefined()
+    expect(homeAssistantApi({})).toBeUndefined()
   })
 })

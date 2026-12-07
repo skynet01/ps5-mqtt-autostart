@@ -3,6 +3,18 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.7-autoloader - 2026-12-07
+
+Based on upstream PS5 MQTT 1.9.3.
+
+### Added
+
+- Docker support for Home Assistant Container setups: `docker/Dockerfile`
+  builds a standalone image straight from GitHub, with the fork's settings in
+  `config/options.json`. See [docs/DOCKER.md](../../docs/DOCKER.md).
+- PS5 Status checking triggers work outside the add-on with
+  `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN`.
+
 ## 1.9.6-autoloader - 2026-12-07
 
 Based on upstream PS5 MQTT 1.9.3.

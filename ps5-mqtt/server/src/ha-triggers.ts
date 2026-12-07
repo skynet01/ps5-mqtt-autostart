@@ -137,3 +137,21 @@ export function watchHomeAssistantTriggers({
     socket?.close()
   }
 }
+
+// Where to reach Home Assistant's websocket API: through the Supervisor when
+// running as an add-on, or from HOME_ASSISTANT_URL + HOME_ASSISTANT_TOKEN (a
+// long-lived access token) when running in plain Docker.
+export function homeAssistantApi(
+  env: NodeJS.ProcessEnv,
+): { url: string; token: string } | undefined {
+  if (env.SUPERVISOR_TOKEN) {
+    return {
+      url: "ws://supervisor/core/websocket",
+      token: env.SUPERVISOR_TOKEN,
+    }
+  }
+  const base = env.HOME_ASSISTANT_URL?.trim().replace(/\/+$/, "")
+  const token = env.HOME_ASSISTANT_TOKEN?.trim()
+  if (!base || !token || !/^https?:\/\//i.test(base)) return undefined
+  return { url: `${base.replace(/^http/i, "ws")}/api/websocket`, token }
+}
