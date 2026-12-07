@@ -28,9 +28,11 @@ configuration:
       triggers:
         name: Triggers
         description: >-
-          Home Assistant entities that suggest a PS5 is about to be used. Each
-          has an entity_id, plus an optional attribute and value, such as a
-          media player whose source becomes the PS5's input.
+          Home Assistant entities that suggest a PS5 is about to be used. State
+          example: entity_id switch.tv, value on (fires when the switch turns
+          on). Attribute example: entity_id media_player.receiver, attribute
+          source, value PS5 (fires when the receiver's source becomes PS5).
+          Leave value empty to fire on any change.
   autostart:
     name: Open an app on wake
     description: Opens a game or app on the PS5 each time it wakes.
