@@ -16,7 +16,8 @@ Based on upstream PS5 MQTT 1.9.3.
   turned both on.
 - Clearer descriptions for Power off and Triggers, with examples.
 - Shorter settings page: Power off, PS4 consoles, login passcode and the
-  discovery address are in a **PS5** group; the log filter and check
+  discovery address are in a **PS5 Power Settings** group; Smart device checks
+  is renamed **PS5 Status checking**; the log filter and check
   intervals are in **Advanced**. Optional groups say so in their names. After
   updating, set any non-default intervals again under Advanced.
 

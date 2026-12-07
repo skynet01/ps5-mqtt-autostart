@@ -86,7 +86,7 @@ All settings are in the add-on's **Configuration** tab.
 | Restart if port is closed (`restart_if_port_closed`) | Off             | After the wait, if the port is still closed, restart the PS5. The restart counts as a wake, so the launch runs again (at most 2 restarts in 30 minutes). |
 | Go home first (`go_home_first`)                      | Off             | Press PS and go Home before opening the tab. To launch over a running game, turn this on and the skip setting off.                                       |
 
-### Smart device checks (`smart_check`)
+### PS5 Status checking (`smart_check`)
 
 Upstream checks every console every `device_check_interval`, awake or not.
 This lets the add-on check less often while every console is asleep.
@@ -104,7 +104,7 @@ Home Assistant watches the triggers itself, so the consoles get no extra
 traffic. A PS5 woken with its controller and no trigger is noticed within the
 idle interval.
 
-### PS5 (`ps5`)
+### PS5 Power Settings (`ps5`)
 
 | Setting                                                  | Default   | What it does                                                                                                                                                                                                             |
 | -------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

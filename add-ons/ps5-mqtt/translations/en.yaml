@@ -10,8 +10,7 @@ configuration:
       status, last online time and platform. It also makes "Skip if a game is
       running" work. Power control and autostart work without one.
   ps5:
-    name: PS5
-    description: Power off behavior and console discovery.
+    name: PS5 Power Settings
     fields:
       power_off:
         name: Power off
@@ -42,7 +41,7 @@ configuration:
       account_idle_check_interval:
         name: Account check interval while idle (ms)
   smart_check:
-    name: Smart device checks (optional)
+    name: PS5 Status checking
     description: >-
       Check less often while no PS5 is awake, and go back to the normal
       interval when a trigger fires, a wake is sent from Home Assistant, or
