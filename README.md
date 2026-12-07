@@ -13,7 +13,7 @@ adds autostart on wake, smarter device checks and a few standby fixes.
 ![Supports aarch64 Architecture][aarch64-shield]
 ![Supports amd64 Architecture][amd64-shield]
 
-![Autostart settings in the add-on's Configuration tab](docs/images/autostart-settings.png)
+<img src="docs/images/autostart-settings.png" alt="Open an app on wake settings in the add-on's Configuration tab" width="320" />
 
 ## Install
 
