@@ -13,6 +13,7 @@ import path from "node:path"
 import type { Device } from "../redux/types"
 import {
   buildAutostartMacro,
+  createRestartBudget,
   describeReactorFailure,
   keepFailureScreenshots,
   createMinionAutostart,
@@ -21,6 +22,7 @@ import {
   resolveAutostartOptions,
   runningGame,
   shouldSkipForGame,
+  verifyAction,
   STARTUP_GRACE_MS,
 } from "../minion-autostart"
 
@@ -205,6 +207,7 @@ describe("Autostart options", () => {
       delayMs: 0,
       skipIfGameRunning: false,
       goHomeFirst: false,
+      verifyMs: 0,
     })
   })
 
@@ -230,6 +233,7 @@ describe("Autostart options", () => {
       delayMs: 2500,
       skipIfGameRunning: false,
       goHomeFirst: true,
+      verifyMs: 0,
     })
   })
 
@@ -254,6 +258,7 @@ describe("Autostart options", () => {
       title: "Ratchet & Clank",
       title_match: "prefix",
       max_moves: 20,
+      confirm_ms: 300,
     })
 
     const media = buildAutostartMacro(
@@ -278,8 +283,8 @@ describe("Autostart options", () => {
       resolveAutostartOptions({ tab: "Media" }),
     )
     expect(steps.slice(2, 4)).toEqual([
-      { button: "up", wait_ms: 300, repeat: 3 },
-      { button: "down", wait_ms: 400 },
+      { button: "up", wait_ms: 200, repeat: 3 },
+      { button: "down", wait_ms: 300 },
     ])
   })
 
@@ -390,5 +395,29 @@ describe("Failure screenshots", () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe("Verify after launch", () => {
+  it("is off by default and reads verify_seconds", () => {
+    expect(resolveAutostartOptions().verifyMs).toBe(0)
+    expect(resolveAutostartOptions({ verify_seconds: 20 }).verifyMs).toBe(20000)
+    expect(resolveAutostartOptions({ verify_seconds: -1 }).verifyMs).toBe(0)
+  })
+
+  it("goes home when the port is up, restarts when refused, else nothing", () => {
+    expect(verifyAction("open")).toBe("home")
+    expect(verifyAction("closed")).toBe("restart")
+    expect(verifyAction("unknown")).toBe("none")
+  })
+
+  it("allows only a few restarts per window", () => {
+    let clock = 0
+    const budget = createRestartBudget(2, 1000, () => clock)
+    expect(budget.take()).toBe(true)
+    expect(budget.take()).toBe(true)
+    expect(budget.take()).toBe(false)
+    clock = 1000
+    expect(budget.take()).toBe(true)
   })
 })

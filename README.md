@@ -58,6 +58,9 @@ the same consoles.
 - On a match it presses Cross and the session closes. If nothing matches, it
   presses nothing. The log shows what it read, and the last screen it saw is
   saved to `/config/ps5-mqtt/screenshots` (the newest 20 are kept).
+- With **Verify after** set, it waits that long and checks the port again.
+  Open sends the PS5 to the Home screen. Refused restarts the PS5, which counts
+  as a wake, so the launch runs again (at most 2 restarts in 30 minutes).
 
 ## Settings
 
@@ -65,16 +68,17 @@ All settings are in the add-on's **Configuration** tab.
 
 ### Open an app on wake (`autostart`)
 
-| Setting                                            | Default         | What it does                                                                                                                                |
-| -------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Enabled (`enabled`)                                | Off             | Turns autostart on or off for every PS5.                                                                                                    |
-| Home tab (`tab`)                                   | Games           | The home screen tab the tile is on: Games or Media.                                                                                         |
-| Game or app title (`title`)                        | Ratchet & Clank | The tile's name as the PS5 shows it, or its start.                                                                                          |
-| Title match (`title_match`)                        | Starts with     | **Starts with** opens the first tile whose name starts with the title, so `My App` matches "My App v1.2.3". **Exact** needs the whole name. |
-| Delay (`delay_seconds`)                            | 0               | Seconds to wait after the wake before checking and launching (0 to 300).                                                                    |
-| Port to check (`probe_port`)                       | 50431           | The launch goes ahead only if the PS5 refuses a connection on this port. Pick a port the app opens while it runs. 0 turns the check off.    |
-| Skip if a game is running (`skip_if_game_running`) | Off             | Don't launch over a running game. Needs a PSN account in `psn_accounts`.                                                                    |
-| Go home first (`go_home_first`)                    | Off             | Press PS and go Home before opening the tab. To launch over a running game, turn this on and the skip setting off.                          |
+| Setting                                            | Default         | What it does                                                                                                                                                                                                          |
+| -------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enabled (`enabled`)                                | Off             | Turns autostart on or off for every PS5.                                                                                                                                                                              |
+| Home tab (`tab`)                                   | Games           | The home screen tab the tile is on: Games or Media.                                                                                                                                                                   |
+| Game or app title (`title`)                        | Ratchet & Clank | The tile's name as the PS5 shows it, or its start.                                                                                                                                                                    |
+| Title match (`title_match`)                        | Starts with     | **Starts with** opens the first tile whose name starts with the title, so `My App` matches "My App v1.2.3". **Exact** needs the whole name.                                                                           |
+| Delay (`delay_seconds`)                            | 0               | Seconds to wait after the wake before checking and launching (0 to 300).                                                                                                                                              |
+| Port to check (`probe_port`)                       | 50431           | The launch goes ahead only if the PS5 refuses a connection on this port. Pick a port the app opens while it runs. 0 turns the check off.                                                                              |
+| Skip if a game is running (`skip_if_game_running`) | Off             | Don't launch over a running game. Needs a PSN account in `psn_accounts`.                                                                                                                                              |
+| Verify after (`verify_seconds`)                    | 0               | Seconds to wait after the launch before checking the port again. Open: go to the Home screen. Refused: restart the PS5, which counts as a wake and launches again (at most 2 restarts in 30 minutes). 0 turns it off. |
+| Go home first (`go_home_first`)                    | Off             | Press PS and go Home before opening the tab. To launch over a running game, turn this on and the skip setting off.                                                                                                    |
 
 ### Smart device checks (`smart_check`)
 

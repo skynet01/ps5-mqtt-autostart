@@ -3,6 +3,22 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.5-autoloader - 2026-12-07
+
+Based on upstream PS5 MQTT 1.9.3.
+
+### Added
+
+- Verify after launch (`verify_seconds`): wait, then check the port again.
+  Open goes to the Home screen; refused restarts the PS5 so the launch runs
+  again, at most 2 restarts in 30 minutes.
+
+### Changed
+
+- Faster launches: the first press comes 0.8 s after Remote Play connects
+  (was 2 s), a title match is confirmed in 0.3 s (was 0.8 s), and the Media
+  row steps and the final wait are shorter.
+
 ## 1.9.4-autoloader - 2026-12-05
 
 First release of PS5 MQTT Autoloader, based on upstream PS5 MQTT 1.9.3.

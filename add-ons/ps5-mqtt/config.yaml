@@ -1,4 +1,4 @@
-version: 1.9.4-autoloader
+version: 1.9.5-autoloader
 slug: ps5_mqtt_autoloader
 name: PS5 MQTT Autoloader
 description: Control PS5 consoles via MQTT and open a game or app on wake
@@ -44,6 +44,7 @@ options:
     probe_port: 50431
     skip_if_game_running: false
     go_home_first: false
+    verify_seconds: 0
 schema:
   mqtt:
     host: str?
@@ -81,4 +82,5 @@ schema:
     probe_port: int(0,65535)
     skip_if_game_running: bool
     go_home_first: bool
+    verify_seconds: int(0,600)?
 stdin: true

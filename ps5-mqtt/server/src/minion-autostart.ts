@@ -35,6 +35,8 @@ export interface AutostartOptions {
   delayMs: number
   skipIfGameRunning: boolean
   goHomeFirst: boolean
+  // After a launch, wait this long and check the port again (0 = off).
+  verifyMs: number
 }
 
 export interface RawAutostartOptions {
@@ -47,6 +49,7 @@ export interface RawAutostartOptions {
   delay_seconds?: number
   skip_if_game_running?: boolean
   go_home_first?: boolean
+  verify_seconds?: number
 }
 
 // OCR misreadings Reactor is known to produce for a title.
@@ -65,6 +68,7 @@ export const DEFAULT_AUTOSTART: AutostartOptions = {
   // Off: without a PSN account nothing reports a background game.
   skipIfGameRunning: false,
   goHomeFirst: false,
+  verifyMs: 0,
 }
 
 export function resolveAutostartOptions(
@@ -106,6 +110,41 @@ export function resolveAutostartOptions(
     skipIfGameRunning:
       raw.skip_if_game_running ?? DEFAULT_AUTOSTART.skipIfGameRunning,
     goHomeFirst: raw.go_home_first ?? DEFAULT_AUTOSTART.goHomeFirst,
+    verifyMs:
+      Number.isFinite(raw.verify_seconds) && (raw.verify_seconds as number) > 0
+        ? Math.round((raw.verify_seconds as number) * 1000)
+        : 0,
+  }
+}
+
+export type VerifyAction = "home" | "restart" | "none"
+
+// After the verify wait: the app's port open means it started, so leave it
+// for the Home screen; refused means it didn't, so restart the console (the
+// restart is a wake, which launches it again). Anything else does nothing.
+export function verifyAction(port: PortState): VerifyAction {
+  return port === "open" ? "home" : port === "closed" ? "restart" : "none"
+}
+
+// Automatic restarts allowed per window, so an app that never comes up
+// cannot reboot the console in a loop.
+export const MAX_VERIFY_RESTARTS = 2
+export const VERIFY_RESTART_WINDOW_MS = 30 * 60_000
+
+export function createRestartBudget(
+  max = MAX_VERIFY_RESTARTS,
+  windowMs = VERIFY_RESTART_WINDOW_MS,
+  now: () => number = Date.now,
+) {
+  const used: number[] = []
+  return {
+    take(): boolean {
+      const t = now()
+      while (used.length && t - used[0] >= windowMs) used.shift()
+      if (used.length >= max) return false
+      used.push(t)
+      return true
+    },
   }
 }
 
@@ -125,9 +164,13 @@ export function buildAutostartMacro({
     ...(readings.length ? { readings } : {}),
     ...(titlePrefix ? { title_match: "prefix" } : {}),
     max_moves: 20,
+    // Two frames this far apart must both match before Cross (default 800).
+    confirm_ms: 300,
   }
   return {
     name: "autostart",
+    // Reactor's default is 2000 ms between connecting and the first press.
+    start_delay_ms: 800,
     steps: [
       // PS opens the control center, even over a game; Home then leaves it.
       ...(goHomeFirst
@@ -143,12 +186,13 @@ export function buildAutostartMacro({
       // reaches the switch even if a press is lost; down then enters the row.
       ...(tab === "media"
         ? [
-            { button: "up", wait_ms: 300, repeat: 3 },
-            { button: "down", wait_ms: 400 },
+            { button: "up", wait_ms: 200, repeat: 3 },
+            { button: "down", wait_ms: 300 },
           ]
         : []),
       select,
-      { action: "wait", ms: 2000 },
+      // Keep the session up a moment so the console takes the Cross press.
+      { action: "wait", ms: 1000 },
     ],
   }
 }
@@ -323,6 +367,7 @@ export function createMinionLauncher(
   loginPasscode?: string,
   options: AutostartOptions = DEFAULT_AUTOSTART,
   screenshotDir = path.join(path.dirname(credentialStoragePath), "screenshots"),
+  restartBudget = createRestartBudget(),
 ): Launch {
   return async (device, stillEnabled, current) => {
     const credentials = await readFile(credentialStoragePath, "utf8")
@@ -429,6 +474,49 @@ export function createMinionLauncher(
           )
         })
         debug("Opened %s on %s", options.title, device.name)
+
+        if (options.verifyMs > 0 && options.probePort !== undefined) {
+          await sleep(options.verifyMs)
+          if (!stillEnabled()) return
+          const port = await probePort(
+            device.address.address,
+            options.probePort,
+            3_000,
+          )
+          const action = verifyAction(port)
+          debug(
+            "Verify on %s after %d ms: port %d is %s",
+            device.name,
+            options.verifyMs,
+            options.probePort,
+            port,
+          )
+          if (action === "home") {
+            await execute(reactor, ["play", "home", "--config", config], {
+              timeout: 60_000,
+            }).catch((error: unknown) => {
+              throw new Error(describeReactorFailure(error))
+            })
+            debug("Went to the Home screen on %s", device.name)
+          } else if (action === "restart") {
+            if (!restartBudget.take()) {
+              throw new Error(
+                `${options.title} did not open port ${options.probePort}; not restarting ${device.name} again (${MAX_VERIFY_RESTARTS} restarts in the last ${VERIFY_RESTART_WINDOW_MS / 60_000} minutes)`,
+              )
+            }
+            debug(
+              "%s did not open port %d; restarting %s",
+              options.title,
+              options.probePort,
+              device.name,
+            )
+            await execute(reactor, ["power", "restart", "--config", config], {
+              timeout: 120_000,
+            }).catch((error: unknown) => {
+              throw new Error(describeReactorFailure(error))
+            })
+          }
+        }
       }
     } finally {
       await rm(directory, { recursive: true, force: true })
