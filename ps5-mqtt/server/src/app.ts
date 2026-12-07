@@ -26,6 +26,7 @@ import { watchHomeAssistantTriggers } from "./ha-triggers"
 import {
   CHECK_BOOST,
   MQTT_CLIENT,
+  POWER_OFF,
   PLAYACTOR_CLIENT,
   Settings,
   SETTINGS,
@@ -35,6 +36,7 @@ import { registerShutdownHandlers } from "./shutdown"
 import {
   createMinionAutostart,
   createMinionLauncher,
+  createReactorPowerOff,
   resolveAutostartOptions,
 } from "./minion-autostart"
 import { createErrorLogger } from "./util/error-logger"
@@ -135,6 +137,9 @@ export async function run() {
     minionAutostart: Boolean(process.env.PS5_MQTT_REACTOR_PATH),
 
     smartCheck: resolveSmartCheck(appConfig.smart_check, checkDevicesInterval),
+    turnOffFully:
+      Boolean(process.env.PS5_MQTT_REACTOR_PATH) &&
+      appConfig.power_off?.toLowerCase() === "turn off",
   }
   const checkBoost = createCheckBoost(settings.smartCheck?.boostDuration ?? 0)
 
@@ -171,6 +176,13 @@ export async function run() {
         [SETTINGS]: settings,
         [PLAYACTOR_CLIENT]: playactorClient,
         [CHECK_BOOST]: checkBoost,
+        [POWER_OFF]: reactorPath
+          ? createReactorPowerOff(
+              reactorPath,
+              settings.credentialStoragePath,
+              settings.loginPasscode,
+            )
+          : undefined,
       },
     })
     const store = configureStore({

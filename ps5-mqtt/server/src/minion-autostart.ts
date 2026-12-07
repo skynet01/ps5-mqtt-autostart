@@ -400,6 +400,98 @@ export function createMinionAutostart(
   }
 }
 
+// Write Reactor's keys and config for one console into `directory`, from
+// the console's playactor Remote Play registration. Returns the config path.
+export async function writeReactorSession(
+  directory: string,
+  credentialStoragePath: string,
+  device: Device,
+  loginPasscode?: string,
+) {
+  const credentials = await readFile(credentialStoragePath, "utf8")
+    .then(
+      (text) =>
+        JSON.parse(text) as Record<
+          string,
+          { registration?: Record<string, string> }
+        >,
+    )
+    .catch(() => {
+      throw new Error("Could not read PS5 Remote Play registrations")
+    })
+  const registrations = Object.values(credentials)
+    .map((entry) => entry.registration)
+    .filter(
+      (entry) =>
+        entry?.["PS5-Mac"]?.replace(/:/g, "").toUpperCase() ===
+        device.id.toUpperCase(),
+    )
+  const registKey = decodePlayactorRegistrationKey(
+    registrations[0]?.["PS5-RegistKey"],
+  )
+  const morning = registrations[0]?.["RP-Key"]
+  if (
+    registrations.length !== 1 ||
+    !registKey ||
+    !morning ||
+    !/^[a-f\d]{32}$/i.test(morning)
+  ) {
+    throw new Error("No matching PS5 Remote Play registration")
+  }
+  const keys = path.join(directory, "keys.json")
+  const config = path.join(directory, "config.json")
+  await writeFile(
+    keys,
+    JSON.stringify({
+      regist_key: registKey,
+      morning,
+      login_pin: /^\d{4}$/.test(loginPasscode ?? "")
+        ? loginPasscode
+        : undefined,
+    }),
+    { mode: 0o600 },
+  )
+  await writeFile(
+    config,
+    JSON.stringify({
+      host: device.address.address,
+      console: "ps5",
+      keys_path: keys,
+      connect_timeout_secs: 15,
+      auto_pass: false,
+    }),
+  )
+  return config
+}
+
+// Turn a console fully off through Reactor's shutdown macro (Power menu,
+// Turn Off PS5). A console that is off cannot be woken over the network.
+export function createReactorPowerOff(
+  reactor: string,
+  credentialStoragePath: string,
+  loginPasscode?: string,
+) {
+  return async (device: Device) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "ps5-mqtt-poweroff-"))
+    try {
+      const config = await writeReactorSession(
+        directory,
+        credentialStoragePath,
+        device,
+        loginPasscode,
+      )
+      await execute(reactor, ["play", "shutdown", "--config", config], {
+        timeout: 90_000,
+      }).catch((error: unknown) => {
+        throw new Error(describeReactorFailure(error))
+      })
+      debug("Turned %s off", device.name)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+}
+
 export function createMinionLauncher(
   reactor: string,
   credentialStoragePath: string,
@@ -409,68 +501,20 @@ export function createMinionLauncher(
   restartBudget = createRestartBudget(),
 ): Launch {
   return async (device, stillEnabled, current) => {
-    const credentials = await readFile(credentialStoragePath, "utf8")
-      .then(
-        (text) =>
-          JSON.parse(text) as Record<
-            string,
-            { registration?: Record<string, string> }
-          >,
-      )
-      .catch(() => {
-        throw new Error("Could not read PS5 Remote Play registrations")
-      })
-    const registrations = Object.values(credentials)
-      .map((entry) => entry.registration)
-      .filter(
-        (entry) =>
-          entry?.["PS5-Mac"]?.replace(/:/g, "").toUpperCase() ===
-          device.id.toUpperCase(),
-      )
-    const registKey = decodePlayactorRegistrationKey(
-      registrations[0]?.["PS5-RegistKey"],
-    )
-    const morning = registrations[0]?.["RP-Key"]
-    if (
-      registrations.length !== 1 ||
-      !registKey ||
-      !morning ||
-      !/^[a-f\d]{32}$/i.test(morning)
-    ) {
-      throw new Error("No matching PS5 Remote Play registration")
-    }
-
     const directory = await mkdtemp(path.join(tmpdir(), "ps5-mqtt-autostart-"))
     try {
-      const keys = path.join(directory, "keys.json")
       const macro = path.join(directory, "autostart.json")
       const menuMacro = path.join(directory, "autostart-menu.json")
-      const config = path.join(directory, "config.json")
-      await writeFile(
-        keys,
-        JSON.stringify({
-          regist_key: registKey,
-          morning,
-          login_pin: /^\d{4}$/.test(loginPasscode ?? "")
-            ? loginPasscode
-            : undefined,
-        }),
-        { mode: 0o600 },
+      const config = await writeReactorSession(
+        directory,
+        credentialStoragePath,
+        device,
+        loginPasscode,
       )
       await writeFile(macro, JSON.stringify(buildAutostartMacro(options)))
       await writeFile(
         menuMacro,
         JSON.stringify(buildAutostartMacro(options, "menu")),
-      )
-      await writeFile(
-        config,
-        JSON.stringify({
-          host: device.address.address,
-          console: "ps5",
-          keys_path: keys,
-          connect_timeout_secs: 15,
-          auto_pass: false,
-        }),
       )
 
       if (options.delayMs > 0) {

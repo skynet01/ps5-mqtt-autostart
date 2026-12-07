@@ -4,7 +4,7 @@ import * as matchers from "redux-saga-test-plan/matchers"
 import type { PutEffect } from "redux-saga/effects"
 
 import type { PlayactorClient } from "../../../playactor/client"
-import { PLAYACTOR_CLIENT } from "../../../services"
+import { PLAYACTOR_CLIENT, POWER_OFF, SETTINGS } from "../../../services"
 import type { ChangePowerModeAction, Device, SwitchStatus } from "../../types"
 import { turnOffDevice } from "../turn-off-device"
 
@@ -43,6 +43,28 @@ describe("Turn Off Device saga", () => {
       status: "STANDBY",
       activity: undefined,
     })
+  })
+
+  test("shuts the console down instead when Turn off is set", async () => {
+    const client = makeClient()
+    const powerOff = jest.fn<Promise<void>, [Device]>().mockResolvedValue()
+
+    const { effects } = await expectSaga(turnOffDevice, action("STANDBY"))
+      .provide([
+        [matchers.getContext(PLAYACTOR_CLIENT), client],
+        [matchers.getContext(SETTINGS), { turnOffFully: true }],
+        [matchers.getContext(POWER_OFF), powerOff],
+      ])
+      .run()
+
+    expect(client.standby).not.toHaveBeenCalled()
+    expect(powerOff).toHaveBeenCalledWith(
+      expect.objectContaining({ address: expect.anything() }),
+    )
+    expect(putActions(effects.put).map((a) => a.type)).toEqual([
+      "TRANSITIONING",
+      "UPDATE_HOME_ASSISTANT",
+    ])
   })
 
   test("swallows standby failures and does not report a state update", async () => {

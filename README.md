@@ -100,6 +100,12 @@ Home Assistant watches the triggers itself, so the consoles get no extra
 traffic. A PS5 woken with its controller and no trigger is noticed within the
 idle interval.
 
+### Power off (`power_off`)
+
+| Setting                 | Default   | What it does                                                                                                                                                                                                             |
+| ----------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Power off (`power_off`) | Rest mode | What turning the PS5 switch off in Home Assistant does. **Turn off** shuts the console down fully through the Power menu. A fully off PS5 can't be woken over the network, so after that only its PS button turns it on. |
+
 The rest of the options are upstream's, described in
 [the documentation][ha-docs].
 

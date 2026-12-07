@@ -4,6 +4,8 @@ export const MQTT_CLIENT = "MQTT"
 export const SETTINGS = "SETTINGS"
 export const PLAYACTOR_CLIENT = "PLAYACTOR_CLIENT"
 export const CHECK_BOOST = "CHECK_BOOST"
+// (device) => Promise<void>: turns a console fully off (Reactor), if set.
+export const POWER_OFF = "POWER_OFF"
 
 export interface Settings {
   // polling intervals
@@ -28,4 +30,7 @@ export interface Settings {
 
   // Smart device checks (see ../smart-check.ts); undefined when off.
   smartCheck?: SmartCheckOptions
+
+  // Turning the switch off shuts the console down instead of rest mode.
+  turnOffFully?: boolean
 }

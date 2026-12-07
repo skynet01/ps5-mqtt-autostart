@@ -30,6 +30,7 @@ options:
   account_idle_check_interval: 60000
   include_ps4_devices: false
   psn_accounts: []
+  power_off: Rest mode
   smart_check:
     enabled: false
     idle_interval: 60000
@@ -65,6 +66,7 @@ schema:
   account_idle_check_interval: int
   include_ps4_devices: bool
   login_passcode: str?
+  power_off: list(Rest mode|Turn off)?
   smart_check:
     enabled: bool?
     idle_interval: int(5000,600000)?

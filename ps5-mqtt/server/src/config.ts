@@ -38,6 +38,9 @@ export interface AppConfig {
   // Slower device checks while no console is awake (see ./smart-check.ts).
   smart_check?: RawSmartCheckOptions
 
+  // What turning the switch off does: "Rest mode" (default) or "Turn off".
+  power_off?: string
+
   // non yml options
   credentialsStoragePath: string
   frontendPort: string

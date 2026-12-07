@@ -50,6 +50,13 @@ To open the app over a running game, turn `go_home_first` on and
 `skip_if_game_running` off. With `go_home_first` on alone, a detected game
 still skips the launch.
 
+## Power off
+
+`power_off: Turn off` makes the PS5 switch shut the console down fully (Power
+menu, Turn Off PS5) instead of putting it in rest mode. The default is
+`Rest mode`. A fully off PS5 can't be woken over the network, so Home
+Assistant can't turn it back on; use its PS button.
+
 ## Smart device checks
 
 PS5 MQTT checks each console every `device_check_interval` to see whether it

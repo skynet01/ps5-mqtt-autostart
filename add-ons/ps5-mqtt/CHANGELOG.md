@@ -9,6 +9,9 @@ Based on upstream PS5 MQTT 1.9.3.
 
 ### Added
 
+- Power off (`power_off`): turning the switch off can shut the PS5 down fully
+  instead of putting it in rest mode. A fully off PS5 can't be woken over the
+  network.
 - Verify after launch (`verify_seconds`): wait, then check the port again.
   Open goes to the Games tab; refused restarts the PS5 so the launch runs
   again, at most 2 restarts in 30 minutes.

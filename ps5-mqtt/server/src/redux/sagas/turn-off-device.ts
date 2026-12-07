@@ -1,10 +1,15 @@
 import lodash from "lodash"
 import { call, getContext, put } from "redux-saga/effects"
 import type { PlayactorClient } from "../../playactor/client"
-import { PLAYACTOR_CLIENT } from "../../services"
+import {
+  PLAYACTOR_CLIENT,
+  POWER_OFF,
+  SETTINGS,
+  type Settings,
+} from "../../services"
 import { createErrorLogger } from "../../util/error-logger"
 import { setTransitioning, updateHomeAssistant } from "../action-creators"
-import type { ChangePowerModeAction } from "../types"
+import type { ChangePowerModeAction, Device } from "../types"
 
 const debugError = createErrorLogger()
 
@@ -14,6 +19,9 @@ function* turnOffDevice(action: ChangePowerModeAction) {
   }
 
   const playactor: PlayactorClient = yield getContext(PLAYACTOR_CLIENT)
+  const settings: Settings | undefined = yield getContext(SETTINGS)
+  const powerOff: ((device: Device) => Promise<void>) | undefined =
+    settings?.turnOffFully ? yield getContext(POWER_OFF) : undefined
 
   yield put(
     setTransitioning(
@@ -21,10 +29,14 @@ function* turnOffDevice(action: ChangePowerModeAction) {
     ),
   )
   try {
-    yield call(
-      [playactor, playactor.standby],
-      action.payload.device.address.address,
-    )
+    if (powerOff) {
+      yield call(powerOff, action.payload.device)
+    } else {
+      yield call(
+        [playactor, playactor.standby],
+        action.payload.device.address.address,
+      )
+    }
 
     yield put(
       updateHomeAssistant({
