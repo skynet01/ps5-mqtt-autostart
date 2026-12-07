@@ -63,7 +63,7 @@ configuration:
         name: Verify after (seconds)
         description: >-
           After opening the app, wait this long and check the port again. Open
-          goes to the Home screen; refused restarts the PS5 so it tries again
+          goes to the Games tab; refused restarts the PS5 so it tries again
           (at most 2 restarts in 30 minutes). 0 turns this off.
       go_home_first:
         name: Go home first

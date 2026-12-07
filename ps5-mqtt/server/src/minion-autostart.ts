@@ -117,13 +117,13 @@ export function resolveAutostartOptions(
   }
 }
 
-export type VerifyAction = "home" | "restart" | "none"
+export type VerifyAction = "games" | "restart" | "none"
 
 // After the verify wait: the app's port open means it started, so leave it
-// for the Home screen; refused means it didn't, so restart the console (the
+// for the Games tab; refused means it didn't, so restart the console (the
 // restart is a wake, which launches it again). Anything else does nothing.
 export function verifyAction(port: PortState): VerifyAction {
-  return port === "open" ? "home" : port === "closed" ? "restart" : "none"
+  return port === "open" ? "games" : port === "closed" ? "restart" : "none"
 }
 
 // Automatic restarts allowed per window, so an app that never comes up
@@ -151,13 +151,23 @@ export function createRestartBudget(
 // Both tabs read the small label beside the focused tile (Reactor's default
 // region). The large title lower on the Media page is drawn late, and not at
 // all for some tiles, so a walk reading it went past the wanted tile.
-export function buildAutostartMacro({
-  title,
-  readings,
-  titlePrefix,
-  tab,
-  goHomeFirst,
-}: AutostartOptions) {
+// "direct": from the home screen, go up to the Games / Media switch and pick
+// the tab there (the console is usually on the home screen after a wake).
+// "menu": Reactor's games-menu / media-menu, which go through the control
+// center's Home icon first and work from anywhere, but take seconds longer.
+export type AutostartRoute = "direct" | "menu"
+
+// The Games / Media switch's entries, as Reactor's tab macros find them.
+const TAB_SWITCH = {
+  strip: { x: 0, y: 14, w: 240, h: 14 },
+  line: { y: 4, h: 9 },
+  gap: 10,
+}
+
+export function buildAutostartMacro(
+  { title, readings, titlePrefix, tab, goHomeFirst }: AutostartOptions,
+  route: AutostartRoute = "direct",
+) {
   const select = {
     action: "select_title",
     title,
@@ -170,7 +180,7 @@ export function buildAutostartMacro({
   return {
     name: "autostart",
     // Reactor's default is 2000 ms between connecting and the first press.
-    start_delay_ms: 800,
+    start_delay_ms: 500,
     steps: [
       // PS opens the control center, even over a game; Home then leaves it.
       ...(goHomeFirst
@@ -179,12 +189,23 @@ export function buildAutostartMacro({
             { action: "home", wait_ms: 1500 },
           ]
         : []),
-      { button: "circle", wait_ms: 350 },
-      { action: "macro", name: `${tab}-menu` },
-      // Media: land on the tile row from wherever the focus is (the tab
-      // switch, the row, or the hero's Start button below it). Up three times
-      // reaches the switch even if a press is lost; down then enters the row.
-      ...(tab === "media"
+      { button: "circle", wait_ms: 300 },
+      ...(route === "menu"
+        ? [{ action: "macro", name: `${tab}-menu` }]
+        : [
+            // Up reaches the switch from the row or the hero below it.
+            { button: "up", wait_ms: 200, repeat: 3 },
+            {
+              action: "select_title",
+              max_moves: 2,
+              wait_for_screen: true,
+              entries: { ...TAB_SWITCH, nth: tab === "games" ? 1 : 2 },
+            },
+          ]),
+      // Menu route, Media: the menu can leave the focus on the hero's Start
+      // button; up three times reaches the switch, down enters the row. The
+      // direct route's Cross on the switch already focuses the first tile.
+      ...(tab === "media" && route === "menu"
         ? [
             { button: "up", wait_ms: 200, repeat: 3 },
             { button: "down", wait_ms: 300 },
@@ -192,7 +213,7 @@ export function buildAutostartMacro({
         : []),
       select,
       // Keep the session up a moment so the console takes the Cross press.
-      { action: "wait", ms: 1000 },
+      { action: "wait", ms: 700 },
     ],
   }
 }
@@ -292,6 +313,12 @@ export async function keepFailureScreenshots(
     debug("Could not keep failure screenshots: %o", error)
     return []
   }
+}
+
+// The direct route failed at the tab switch (not on the home screen), before
+// any Cross: safe to start over on the menu route.
+export function directRouteMissedSwitch(message: string) {
+  return /session failed: step \d+\/\d+ select_title: entry /.test(message)
 }
 
 export function decodePlayactorRegistrationKey(encoded?: string) {
@@ -405,6 +432,7 @@ export function createMinionLauncher(
     try {
       const keys = path.join(directory, "keys.json")
       const macro = path.join(directory, "autostart.json")
+      const menuMacro = path.join(directory, "autostart-menu.json")
       const config = path.join(directory, "config.json")
       await writeFile(
         keys,
@@ -418,6 +446,10 @@ export function createMinionLauncher(
         { mode: 0o600 },
       )
       await writeFile(macro, JSON.stringify(buildAutostartMacro(options)))
+      await writeFile(
+        menuMacro,
+        JSON.stringify(buildAutostartMacro(options, "menu")),
+      )
       await writeFile(
         config,
         JSON.stringify({
@@ -462,17 +494,26 @@ export function createMinionLauncher(
         }
       }
       if (stillEnabled()) {
-        await execute(reactor, ["play", macro, "--config", config], {
-          timeout: 90_000,
-        }).catch(async (error: unknown) => {
-          const saved = await keepFailureScreenshots(directory, screenshotDir)
-          throw new Error(
-            describeReactorFailure(error) +
-              (saved.length
-                ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
-                : ""),
-          )
-        })
+        const play = (file: string) =>
+          execute(reactor, ["play", file, "--config", config], {
+            timeout: 90_000,
+          })
+        await play(macro)
+          .catch((error: unknown) => {
+            const { stderr = "" } = error as { stderr?: string }
+            if (!directRouteMissedSwitch(stderr)) throw error
+            debug("Tab switch not found on %s; using the menu", device.name)
+            return play(menuMacro)
+          })
+          .catch(async (error: unknown) => {
+            const saved = await keepFailureScreenshots(directory, screenshotDir)
+            throw new Error(
+              describeReactorFailure(error) +
+                (saved.length
+                  ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
+                  : ""),
+            )
+          })
         debug("Opened %s on %s", options.title, device.name)
 
         if (options.verifyMs > 0 && options.probePort !== undefined) {
@@ -491,13 +532,14 @@ export function createMinionLauncher(
             options.probePort,
             port,
           )
-          if (action === "home") {
-            await execute(reactor, ["play", "home", "--config", config], {
+          if (action === "games") {
+            // Reactor's games-menu: PS, down to the Home icon, Cross, Games.
+            await execute(reactor, ["play", "games-menu", "--config", config], {
               timeout: 60_000,
             }).catch((error: unknown) => {
               throw new Error(describeReactorFailure(error))
             })
-            debug("Went to the Home screen on %s", device.name)
+            debug("Went to the Games tab on %s", device.name)
           } else if (action === "restart") {
             if (!restartBudget.take()) {
               throw new Error(

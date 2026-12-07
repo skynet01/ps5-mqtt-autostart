@@ -10,14 +10,17 @@ Based on upstream PS5 MQTT 1.9.3.
 ### Added
 
 - Verify after launch (`verify_seconds`): wait, then check the port again.
-  Open goes to the Home screen; refused restarts the PS5 so the launch runs
+  Open goes to the Games tab; refused restarts the PS5 so the launch runs
   again, at most 2 restarts in 30 minutes.
 
 ### Changed
 
-- Faster launches: the first press comes 0.8 s after Remote Play connects
-  (was 2 s), a title match is confirmed in 0.3 s (was 0.8 s), and the Media
-  row steps and the final wait are shorter.
+- Faster launches (about 9 s from wake to click instead of 21 s): the add-on
+  picks the Games or Media tab straight from the home screen and only falls
+  back to Reactor's control-center route when the tab switch isn't there.
+  The first press comes 0.5 s after Remote Play connects (was 2 s), and a
+  title match is confirmed in 0.3 s (was 0.8 s).
+- After a successful verify the PS5 goes to the Games tab.
 
 ## 1.9.4-autoloader - 2026-12-05
 

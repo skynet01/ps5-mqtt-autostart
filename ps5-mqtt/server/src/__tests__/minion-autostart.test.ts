@@ -15,6 +15,7 @@ import {
   buildAutostartMacro,
   createRestartBudget,
   describeReactorFailure,
+  directRouteMissedSwitch,
   keepFailureScreenshots,
   createMinionAutostart,
   decodePlayactorRegistrationKey,
@@ -246,14 +247,27 @@ describe("Autostart options", () => {
     expect(options.delayMs).toBe(0)
   })
 
-  it("opens the chosen tab and uses that tab's title region", () => {
+  it("picks the tab at the switch directly, or through Reactor's menu", () => {
+    const titleStep = (steps: object[]) =>
+      steps.find((step) => "title" in step && "action" in step)
     const games = buildAutostartMacro(resolveAutostartOptions())
-    expect(games.steps[1]).toEqual({ action: "macro", name: "games-menu" })
-    expect(
-      games.steps.find(
-        (step) => "action" in step && step.action === "select_title",
-      ),
-    ).toEqual({
+    expect(games.start_delay_ms).toBe(500)
+    expect(games.steps.slice(0, 3)).toEqual([
+      { button: "circle", wait_ms: 300 },
+      { button: "up", wait_ms: 200, repeat: 3 },
+      {
+        action: "select_title",
+        max_moves: 2,
+        wait_for_screen: true,
+        entries: {
+          strip: { x: 0, y: 14, w: 240, h: 14 },
+          line: { y: 4, h: 9 },
+          gap: 10,
+          nth: 1,
+        },
+      },
+    ])
+    expect(titleStep(games.steps)).toEqual({
       action: "select_title",
       title: "Ratchet & Clank",
       title_match: "prefix",
@@ -261,31 +275,43 @@ describe("Autostart options", () => {
       confirm_ms: 300,
     })
 
-    const media = buildAutostartMacro(
-      resolveAutostartOptions({
-        tab: "Media",
-        title: "PS5Upload Minion",
-        title_match: "Exact",
-      }),
-    )
-    expect(media.steps[1]).toEqual({ action: "macro", name: "media-menu" })
-    expect(media.steps).toContainEqual(
-      expect.objectContaining({
-        action: "select_title",
-        title: "PS5Upload Minion",
-        readings: ["PS5 Upload Minion"],
-      }),
-    )
+    const options = resolveAutostartOptions({
+      tab: "Media",
+      title: "PS5Upload Minion",
+      title_match: "Exact",
+    })
+    const direct = buildAutostartMacro(options)
+    expect(direct.steps[2]).toMatchObject({ entries: { nth: 2 } })
+    const menu = buildAutostartMacro(options, "menu")
+    expect(menu.steps[1]).toEqual({ action: "macro", name: "media-menu" })
+    expect(titleStep(menu.steps)).toMatchObject({
+      title: "PS5Upload Minion",
+      readings: ["PS5 Upload Minion"],
+    })
   })
 
-  it("climbs to the Media tab switch before entering the row", () => {
+  it("climbs back to the Media switch before entering the row", () => {
     const { steps } = buildAutostartMacro(
       resolveAutostartOptions({ tab: "Media" }),
+      "menu",
     )
     expect(steps.slice(2, 4)).toEqual([
       { button: "up", wait_ms: 200, repeat: 3 },
       { button: "down", wait_ms: 300 },
     ])
+  })
+
+  it("falls back to the menu only when the switch was not found", () => {
+    expect(
+      directRouteMissedSwitch(
+        "reactor [+5.0s] session failed: step 3/8 select_title: entry 1 of the row at 0,14 240x14 not found",
+      ),
+    ).toBe(true)
+    expect(
+      directRouteMissedSwitch(
+        'reactor [+9.0s] session failed: step 7/8 select_title: title "X" not found',
+      ),
+    ).toBe(false)
   })
 
   it("reads the label beside the focused tile on both tabs", () => {
@@ -308,7 +334,7 @@ describe("Autostart options", () => {
     expect(macro.steps.slice(0, 3)).toEqual([
       { button: "ps", hold_ms: 150, wait_ms: 1000 },
       { action: "home", wait_ms: 1500 },
-      { button: "circle", wait_ms: 350 },
+      { button: "circle", wait_ms: 300 },
     ])
   })
 })
@@ -405,8 +431,8 @@ describe("Verify after launch", () => {
     expect(resolveAutostartOptions({ verify_seconds: -1 }).verifyMs).toBe(0)
   })
 
-  it("goes home when the port is up, restarts when refused, else nothing", () => {
-    expect(verifyAction("open")).toBe("home")
+  it("goes to Games when the port is up, restarts when refused, else nothing", () => {
+    expect(verifyAction("open")).toBe("games")
     expect(verifyAction("closed")).toBe("restart")
     expect(verifyAction("unknown")).toBe("none")
   })
