@@ -2,9 +2,8 @@ configuration:
   power_off:
     name: Power off
     description: >-
-      What turning the PS5 switch off does. "Turn off" shuts the console down
-      fully; Home Assistant can't wake it again until it's turned on with the
-      PS button.
+      "Turn off" shuts the console down fully; Home Assistant can't wake it
+      again until it's turned on with the PS button.
   device_check_interval:
     name: Device check interval (ms)
     description: How often each PS5 is checked to see whether it is on.
