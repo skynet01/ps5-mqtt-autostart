@@ -134,8 +134,7 @@ MQTT and PSN accounts are optional and work as upstream describes in
   minute after it rejects a session.
 - Starts-with matching uses Reactor v0.1.0 with
   [one patch](add-ons/common/reactor/title-prefix.patch), built for arm64 and
-  downloaded during install. On amd64 the add-on uses the official Reactor
-  build, which only does exact matching. The patch is proposed upstream in
+  amd64 and downloaded during install. The patch is proposed upstream in
   [psreactor/core!1](https://gitlab.com/psreactor/core/-/merge_requests/1).
 - playactor is pinned to 0.4.1 with the standby login fix applied.
 

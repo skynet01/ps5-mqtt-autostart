@@ -9,8 +9,7 @@ image registry to pull from.
 - A Linux Docker host. The container needs `network_mode: host` to find and
   wake your consoles, and Docker only offers that on Linux.
 - An MQTT broker, with MQTT discovery turned on in Home Assistant.
-- arm64 or amd64. On amd64, Reactor is the official release build, so title
-  matching is exact only ("Starts with" needs the arm64 build).
+- An arm64 or amd64 machine.
 
 ## Set it up
 

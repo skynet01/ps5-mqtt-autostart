@@ -9,10 +9,12 @@ Based on upstream PS5 MQTT 1.9.3.
 
 ### Fixed
 
-- On amd64 every launch failed with "unknown field title_match": the official
-  Reactor build there doesn't support "Starts with". The add-on now detects
-  that, uses exact matching instead and logs a warning, so set the title to
-  the tile's full name on amd64.
+- On amd64 every launch failed with "unknown field title_match": amd64 used
+  the official Reactor build, which doesn't support "Starts with". amd64 now
+  gets the patched build too (built by GitHub Actions), so Starts with works
+  on both architectures.
+- If an image ever lacks the patched Reactor, the add-on falls back to exact
+  matching and logs a warning instead of failing every launch.
 
 ## 1.9.7-autoloader - 2026-12-07
 
