@@ -2,16 +2,16 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.21
 
 FROM debian:bookworm-slim AS reactor-runtime
 ARG TARGETARCH
-# Reactor v0.1.0 from its release tarball (macros, licenses). On arm64 the
-# binary is swapped for one built with add-ons/common/reactor/title-prefix.patch
-# (title_match: prefix), published as a release asset of this repository.
-ARG REACTOR_PATCHED_URL=https://github.com/skynet01/ps5-mqtt-autostart/releases/download/reactor-v0.1.0-prefix.1/reactor-linux-arm64
-ARG REACTOR_PATCHED_SHA256=f27113be7f3abcfa393a6623688b3952bd789ba8d9d375e039a03fc459402fe1
+# Reactor v0.1.0 from its release tarball (macros, licenses), with the binary
+# swapped for one built with add-ons/common/reactor/title-prefix.patch
+# (title_match: prefix) for each architecture, published as release assets.
+# Patched builds (title-prefix.patch) for each architecture, from this repo.
+ARG REACTOR_PATCHED_BASE=https://github.com/skynet01/ps5-mqtt-autostart/releases/download/reactor-v0.1.0-prefix.1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libgcc-s1
 RUN set -eux; \
     case "$TARGETARCH" in \
-      amd64) reactor_arch=x86_64; triplet=x86_64-linux-gnu; loader=ld-linux-x86-64.so.2; checksum=6c0cf800057b77275444c3bdc80f958e8ec674dc57004befe4759bfdc7b2d632 ;; \
-      arm64) reactor_arch=arm64; triplet=aarch64-linux-gnu; loader=ld-linux-aarch64.so.1; checksum=2ee37a4b57a9a0f78951b44baf3ed15bfe26a984c3928c91524a6e5352c911ce ;; \
+      amd64) reactor_arch=x86_64; triplet=x86_64-linux-gnu; loader=ld-linux-x86-64.so.2; checksum=6c0cf800057b77275444c3bdc80f958e8ec674dc57004befe4759bfdc7b2d632; patched=e964f22c945d44acdb5e4c9ebc9faa9616b74487d7faddf11b19f5277fd4eb58 ;; \
+      arm64) reactor_arch=arm64; triplet=aarch64-linux-gnu; loader=ld-linux-aarch64.so.1; checksum=2ee37a4b57a9a0f78951b44baf3ed15bfe26a984c3928c91524a6e5352c911ce; patched=f27113be7f3abcfa393a6623688b3952bd789ba8d9d375e039a03fc459402fe1 ;; \
       *) exit 1 ;; \
     esac; \
     archive="reactor-v0.1.0-linux-${reactor_arch}.tar.gz"; \
@@ -22,14 +22,11 @@ RUN set -eux; \
       "${archive%.tar.gz}/reactor" "${archive%.tar.gz}/builtin-macros" \
       "${archive%.tar.gz}/LICENSE" "${archive%.tar.gz}/THIRD_PARTY_NOTICES.md" \
       "${archive%.tar.gz}/licenses"; \
-    # The patched build is arm64 only; amd64 keeps the release binary (exact match).
-    if [ "$TARGETARCH" = arm64 ]; then \
-      curl -fsSL --retry 3 "$REACTOR_PATCHED_URL" -o /tmp/reactor-patched; \
-      echo "$REACTOR_PATCHED_SHA256  /tmp/reactor-patched" | sha256sum -c -; \
-      install -m 755 /tmp/reactor-patched /opt/psreactor/reactor; \
-      # Tells the app this Reactor understands title_match (Starts with).
-      touch /opt/psreactor/title-prefix; \
-    fi; \
+    # Swap in the patched binary (title_match: prefix) and mark it for the app.
+    curl -fsSL --retry 3 "$REACTOR_PATCHED_BASE/reactor-linux-$TARGETARCH" -o /tmp/reactor-patched; \
+    echo "$patched  /tmp/reactor-patched" | sha256sum -c -; \
+    install -m 755 /tmp/reactor-patched /opt/psreactor/reactor; \
+    touch /opt/psreactor/title-prefix; \
     cp -L "/lib/$triplet/$loader" /opt/psreactor/ld-linux.so; \
     cp -L "/lib/$triplet/libc.so.6" "/lib/$triplet/libm.so.6" "/lib/$triplet/libgcc_s.so.1" /opt/psreactor/glibc/; \
     cp -L /usr/share/doc/libc6/copyright /opt/psreactor/licenses/debian-libc6.txt; \
