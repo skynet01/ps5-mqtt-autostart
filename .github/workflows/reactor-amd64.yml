@@ -1,0 +1,49 @@
+# Builds Reactor v0.1.0 with add-ons/common/reactor/title-prefix.patch for
+# linux x86_64, in the same Debian image as Reactor's own release builds, and
+# uploads the binary as a workflow artifact. Run it by hand (Actions tab) and
+# attach the binary to the Reactor release after checking it.
+name: Reactor amd64 (patched)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: node:26-bookworm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cmake make gcc g++ pkg-config python3 python3-protobuf protobuf-compiler \
+            libssl-dev libevent-dev zlib1g-dev libzstd-dev libclang-dev clang git ca-certificates curl
+      - name: Reactor v0.1.0 + patch
+        run: |
+          git clone --depth 1 --branch v0.1.0 https://gitlab.com/psreactor/core.git reactor
+          cd reactor
+          git submodule update --init --depth 1 third_party/chiaki-ng
+          git -C third_party/chiaki-ng submodule update --init --depth 1 \
+            third-party/nanopb third-party/jerasure third-party/gf-complete third-party/curl
+          git apply "$GITHUB_WORKSPACE/add-ons/common/reactor/title-prefix.patch"
+      - name: Test and build
+        working-directory: reactor
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo test --release --locked -p reactor -- reading_matches select_title_step_rejects_bad_input
+          cargo build --release --locked -p reactor
+          install -m 755 target/release/reactor ../reactor-linux-amd64
+          ../reactor-linux-amd64 --version
+          sha256sum ../reactor-linux-amd64 | tee ../reactor-linux-amd64.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reactor-linux-amd64
+          path: |
+            reactor-linux-amd64
+            reactor-linux-amd64.sha256
