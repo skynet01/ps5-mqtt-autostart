@@ -25,6 +25,7 @@ import {
   runningGame,
   shouldSkipForGame,
   verifyAction,
+  withReactorFeatures,
   STARTUP_GRACE_MS,
 } from "../minion-autostart"
 
@@ -495,5 +496,19 @@ describe("Early session end", () => {
         'session failed: step 6/7 select_title: title "X" not found',
       ),
     ).toBe(false)
+  })
+})
+
+describe("Reactor features", () => {
+  it("falls back to exact matching when Reactor lacks title_match", () => {
+    const options = resolveAutostartOptions({ title: "My App" })
+    expect(options.titlePrefix).toBe(true)
+    const exact = withReactorFeatures(options, false)
+    expect(exact.titlePrefix).toBe(false)
+    const select = buildAutostartMacro(exact).steps.find(
+      (step) => "title" in step,
+    )
+    expect(select).not.toHaveProperty("title_match")
+    expect(withReactorFeatures(options, true)).toBe(options)
   })
 })

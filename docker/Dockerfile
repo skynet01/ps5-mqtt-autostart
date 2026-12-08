@@ -32,6 +32,8 @@ RUN set -eux; \
       curl -fsSL --retry 3 "$REACTOR_PATCHED_URL" -o /tmp/reactor-patched; \
       echo "$REACTOR_PATCHED_SHA256  /tmp/reactor-patched" | sha256sum -c -; \
       install -m 755 /tmp/reactor-patched /opt/psreactor/reactor; \
+      # Tells the app this Reactor understands title_match (Starts with).
+      touch /opt/psreactor/title-prefix; \
     fi; \
     cp -L "/lib/$triplet/$loader" /opt/psreactor/ld-linux.so; \
     cp -L "/lib/$triplet/libc.so.6" "/lib/$triplet/libm.so.6" "/lib/$triplet/libgcc_s.so.1" /opt/psreactor/glibc/; \

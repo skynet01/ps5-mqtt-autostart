@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
 import {
   copyFile,
   mkdir,
@@ -161,6 +162,22 @@ export function createRestartBudget(
       return true
     },
   }
+}
+
+// Starts-with matching needs the patched Reactor; its image marks that with a
+// title-prefix file next to the binary (arm64 only). With the official build,
+// fall back to exact matching instead of sending a field it rejects.
+export function reactorSupportsTitlePrefix(reactorPath: string) {
+  return existsSync(path.join(path.dirname(reactorPath), "title-prefix"))
+}
+
+export function withReactorFeatures(
+  options: AutostartOptions,
+  titlePrefixSupported: boolean,
+): AutostartOptions {
+  return options.titlePrefix && !titlePrefixSupported
+    ? { ...options, titlePrefix: false }
+    : options
 }
 
 // Both tabs read the small label beside the focused tile (Reactor's default

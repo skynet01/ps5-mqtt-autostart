@@ -21,7 +21,7 @@ RUN set -eux; \
       "${archive%.tar.gz}/LICENSE" "${archive%.tar.gz}/THIRD_PARTY_NOTICES.md" \
       "${archive%.tar.gz}/licenses"; \
     # The patched build is arm64 only; amd64 keeps the release binary (exact match).
-    if [ "$TARGETARCH" = arm64 ]; then install -m 755 /tmp/reactor-patched /opt/psreactor/reactor; fi; \
+    if [ "$TARGETARCH" = arm64 ]; then install -m 755 /tmp/reactor-patched /opt/psreactor/reactor && touch /opt/psreactor/title-prefix; fi; \
     cp -L "/lib/$triplet/$loader" /opt/psreactor/ld-linux.so; \
     cp -L "/lib/$triplet/libc.so.6" "/lib/$triplet/libm.so.6" "/lib/$triplet/libgcc_s.so.1" /opt/psreactor/glibc/; \
     cp -L /usr/share/doc/libc6/copyright /opt/psreactor/licenses/debian-libc6.txt; \

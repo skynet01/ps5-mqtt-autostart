@@ -37,7 +37,9 @@ import {
   createMinionAutostart,
   createMinionLauncher,
   createReactorPowerOff,
+  reactorSupportsTitlePrefix,
   resolveAutostartOptions,
+  withReactorFeatures,
 } from "./minion-autostart"
 import { createErrorLogger } from "./util/error-logger"
 import { setupWebserver } from "./web-server"
@@ -144,7 +146,23 @@ export async function run() {
   const checkBoost = createCheckBoost(settings.smartCheck?.boostDuration ?? 0)
 
   const reactorPath = process.env.PS5_MQTT_REACTOR_PATH
-  const autostartOptions = resolveAutostartOptions(appConfig.autostart)
+  const requestedAutostart = resolveAutostartOptions(appConfig.autostart)
+  const titlePrefixSupported =
+    !!reactorPath && reactorSupportsTitlePrefix(reactorPath)
+  const autostartOptions = withReactorFeatures(
+    requestedAutostart,
+    titlePrefixSupported,
+  )
+  if (
+    reactorPath &&
+    requestedAutostart.enabled &&
+    requestedAutostart.titlePrefix &&
+    !titlePrefixSupported
+  ) {
+    logError(
+      `Title match "Starts with" needs the arm64 build of Reactor; this machine uses exact matching, so set the title to the tile's full name ("${requestedAutostart.title}" must match it exactly)`,
+    )
+  }
   const autostart =
     reactorPath && autostartOptions.enabled
       ? createMinionAutostart(

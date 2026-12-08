@@ -3,6 +3,17 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.8-autoloader - 2026-12-08
+
+Based on upstream PS5 MQTT 1.9.3.
+
+### Fixed
+
+- On amd64 every launch failed with "unknown field title_match": the official
+  Reactor build there doesn't support "Starts with". The add-on now detects
+  that, uses exact matching instead and logs a warning, so set the title to
+  the tile's full name on amd64.
+
 ## 1.9.7-autoloader - 2026-12-07
 
 Based on upstream PS5 MQTT 1.9.3.
