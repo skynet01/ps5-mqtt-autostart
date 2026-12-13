@@ -3,6 +3,7 @@ import { defineConfig } from "@rspack/cli"
 export default defineConfig({
   entry: {
     index: "./src/index.ts",
+    "pair-worker": "./src/playactor/pair-worker.ts",
     // Tiny shim preloaded into every `playactor` child process, see
     // src/playactor/preload.ts. Emitted as dist/playactor-preload.js next to
     // index.js so src/playactor/client.ts can locate it via __dirname.

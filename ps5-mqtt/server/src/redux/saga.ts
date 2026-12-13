@@ -7,6 +7,7 @@ import {
   takeEvery,
   takeLatest,
 } from "redux-saga/effects"
+import type { AnyAction } from "./types"
 import * as sagas from "./sagas"
 
 function* discoverDevicesSaga() {
@@ -77,7 +78,10 @@ function* pollPs5StatesSaga() {
   yield takeLatest("POLL_DEVICES", function* pollingRace() {
     yield race({
       task: call(sagas.pollDevices),
-      cancel: take("CHANGE_POWER_MODE"),
+      cancel: take(
+        (action: AnyAction) =>
+          action.type === "TRANSITIONING" && action.payload.transitioning,
+      ),
     })
   })
 }

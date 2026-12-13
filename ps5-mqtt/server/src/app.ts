@@ -21,7 +21,7 @@ import reducer, {
   setPowerMode,
   updateAccount,
 } from "./redux"
-import { Dispatch, SwitchStatus } from "./redux/types"
+import { Dispatch } from "./redux/types"
 import { homeAssistantApi, watchHomeAssistantTriggers } from "./ha-triggers"
 import {
   CHECK_BOOST,
@@ -297,9 +297,13 @@ export async function run() {
         if (deviceProperty === "minion_autostart") return
         const devices = getDeviceRegistry(store.getState())
         const device = devices[deviceId]
-        if (device !== undefined && deviceProperty === "power") {
+        if (
+          device !== undefined &&
+          deviceProperty === "power" &&
+          (data === "AWAKE" || data === "STANDBY")
+        ) {
           if (data === "AWAKE") boostChecks(`wake command for ${device.name}`)
-          store.dispatch(setPowerMode(device, data as SwitchStatus))
+          store.dispatch(setPowerMode(device, data))
         }
       }
     })

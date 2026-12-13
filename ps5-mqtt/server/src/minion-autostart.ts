@@ -136,7 +136,9 @@ export type VerifyAction = "games" | "restart" | "none"
 export function verifyAction(
   port: PortState | undefined,
   { goToGames, restartIfPortClosed }: AutostartOptions,
+  activeTitle?: string,
 ): VerifyAction {
+  if (activeTitle) return "none"
   if ((port === "open" || port === undefined) && goToGames) return "games"
   if (port === "closed" && restartIfPortClosed) return "restart"
   return "none"
@@ -260,7 +262,14 @@ type Launch = (
 // the game in the background). PSN presence needs a PSN account configured.
 export function runningGame(powerState: string, device: Device) {
   const app = /Awake \{ app: Some\("([^"]*)"\) \}/.exec(powerState)?.[1]
-  return app || device.activity?.titleName || undefined
+  return (
+    app ||
+    device.activity?.titleName ||
+    device.activity?.titleId ||
+    device.extras?.["running-app-titleid"] ||
+    device.extras?.["running-app-name"] ||
+    undefined
+  )
 }
 
 // Run over a detected game only when told to go home first and not to skip.
@@ -402,6 +411,34 @@ export function createMinionAutostart(
   const awake = new Map<string, boolean>()
   const running = new Set<string>()
   const latest = new Map<string, Device>()
+  const pending = new Set<string>()
+
+  // Only the newest wake can run. Let any in-flight Reactor process finish
+  // before starting a second session on this console.
+  async function drain(id: string) {
+    if (running.has(id)) return
+    running.add(id)
+    try {
+      while (pending.delete(id)) {
+        const device = latest.get(id)
+        const wake = enabled.get(id)
+        if (!device || !wake || !awake.get(id) || device.transitioning) continue
+        const current = () => latest.get(id) ?? device
+        const valid = () =>
+          enabled.get(id) === wake &&
+          awake.get(id) === true &&
+          !current().transitioning &&
+          current().address.address === device.address.address
+        try {
+          await launch(device, valid, current)
+        } catch (error) {
+          reportError(error)
+        }
+      }
+    } finally {
+      running.delete(id)
+    }
+  }
 
   return {
     setEnabled(id: string, on: boolean) {
@@ -409,6 +446,7 @@ export function createMinionAutostart(
         if (!enabled.has(id)) enabled.set(id, Symbol())
       } else {
         enabled.delete(id)
+        pending.delete(id)
       }
     },
     observe(devices: readonly Device[]) {
@@ -416,6 +454,7 @@ export function createMinionAutostart(
         if (device.type !== "PS5") continue
 
         const { id } = device
+        const previous = latest.get(id)
         latest.set(id, device)
         if (enableAll && !enabled.has(id)) enabled.set(id, Symbol())
         const wasAwake = awake.get(id)
@@ -427,17 +466,22 @@ export function createMinionAutostart(
           device.status === "AWAKE" &&
           !(device.checkFailures ?? 0)
         awake.set(id, isAwake)
-        const optIn = enabled.get(id)
+        if (!enabled.has(id)) continue
+        if (
+          !isAwake ||
+          device.transitioning ||
+          (previous && previous.address.address !== device.address.address)
+        ) {
+          // Invalidate permanently, even if the same PS5 wakes during verify.
+          if (wasAwake) enabled.set(id, Symbol())
+          pending.delete(id)
+        }
         const woke =
           wasAwake === false ||
           (wasAwake === undefined && now() - startedAt >= STARTUP_GRACE_MS)
-        if (isAwake && woke && optIn && !running.has(id)) {
-          const stillEnabled = () =>
-            enabled.get(id) === optIn && awake.get(id) === true
-          running.add(id)
-          void launch(device, stillEnabled, () => latest.get(id) ?? device)
-            .catch(reportError)
-            .finally(() => running.delete(id))
+        if (isAwake && woke && !device.transitioning) {
+          pending.add(id)
+          void drain(id)
         }
       }
     },
@@ -593,7 +637,10 @@ export function createMinionLauncher(
           return
         }
       }
-      if (stillEnabled()) {
+      const canLaunch = () =>
+        stillEnabled() &&
+        !shouldSkipForGame(runningGame("", current()), options)
+      if (canLaunch()) {
         const play = (file: string) =>
           execute(reactor, ["play", file, "--config", config], {
             timeout: 90_000,
@@ -611,16 +658,12 @@ export function createMinionLauncher(
               SESSION_RETRY_DELAY_MS,
             )
             await sleep(SESSION_RETRY_DELAY_MS)
-            if (
-              !stillEnabled() ||
-              shouldSkipForGame(runningGame("", current()), options)
-            )
-              throw error
+            if (!canLaunch()) throw error
             return play(macro)
           })
           .catch((error: unknown) => {
             const { stderr = "" } = error as { stderr?: string }
-            if (!directRouteMissedSwitch(stderr)) throw error
+            if (!directRouteMissedSwitch(stderr) || !canLaunch()) throw error
             debug("Tab switch not found on %s; using the menu", device.name)
             return play(menuMacro)
           })
@@ -650,7 +693,10 @@ export function createMinionLauncher(
                   options.probePort,
                   3_000,
                 )
-          const action = verifyAction(port, options)
+          // The user may have started a game during the verification delay
+          // or while the port check was outstanding. Never restart over it.
+          if (!stillEnabled()) return
+          const action = verifyAction(port, options, runningGame("", current()))
           debug(
             "After launch on %s (%d ms): port %s is %s",
             device.name,

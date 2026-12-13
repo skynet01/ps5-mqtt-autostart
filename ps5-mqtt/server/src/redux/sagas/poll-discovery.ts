@@ -11,7 +11,8 @@ function* pollDisovery() {
   while (true) {
     try {
       yield put(discoverDevices())
-      yield delay(discoverDevicesInterval)
+      // Allow even a shared five-second UI scan to complete before takeLatest.
+      yield delay(Math.max(5500, discoverDevicesInterval))
     } catch (e) {
       debugError(e)
     }

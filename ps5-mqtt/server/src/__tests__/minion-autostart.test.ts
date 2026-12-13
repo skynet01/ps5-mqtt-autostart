@@ -98,6 +98,34 @@ describe("PS5Upload Minion at wake", () => {
     },
   )
 
+  it("invalidates old verification and queues only the latest wake", async () => {
+    let finish!: () => void
+    const first = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const launch = jest.fn<
+      (device: Device, valid: () => boolean) => Promise<void>
+    >(() => first)
+    const auto = createMinionAutostart(launch, jest.fn(), Date.now, true)
+    const wake = () => {
+      auto.observe([{ ...consoleDevice, available: false }])
+      auto.observe([consoleDevice])
+    }
+    wake()
+    const valid = launch.mock.calls[0][1]
+    wake()
+    wake()
+    expect(valid()).toBe(false)
+    expect(launch).toHaveBeenCalledTimes(1)
+    finish()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(launch.mock.calls[1][1]()).toBe(true)
+    auto.observe([{ ...consoleDevice, transitioning: true }])
+    auto.observe([consoleDevice])
+    expect(launch.mock.calls[1][1]()).toBe(false)
+  })
+
   it("counts a restart that only missed one check as a wake", () => {
     const launch = jest
       .fn<
@@ -346,6 +374,19 @@ describe("Autostart options", () => {
 })
 
 describe("Running game check", () => {
+  it("does not restart or navigate after a game starts", () => {
+    const options = resolveAutostartOptions({
+      go_to_games: true,
+      restart_if_port_closed: true,
+    })
+    const local = runningGame("", {
+      ...consoleDevice,
+      extras: { "running-app-titleid": "Game" },
+    })
+    expect(verifyAction("closed", options, local)).toBe("none")
+    expect(verifyAction("open", options, "Game")).toBe("none")
+  })
+
   const options = resolveAutostartOptions({ skip_if_game_running: true })
 
   it("finds a game from discovery or from PSN presence", () => {

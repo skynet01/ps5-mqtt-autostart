@@ -4,19 +4,15 @@ import express, { Express } from "express"
 import path from "path"
 
 import { IDiscoveredDevice } from "playactor/dist/discovery/model"
-import { IInputOutput } from "playactor/dist/cli/io"
-import { CredentialManager } from "playactor/dist/credentials"
-import { DiskCredentialsStorage } from "playactor/dist/credentials/disk-storage"
 import { OauthCredentialRequester } from "playactor/dist/credentials/oauth/requester"
-import { WriteOnlyStorage } from "playactor/dist/credentials/write-only-storage"
 
-import { offlineRequester, validAccountId } from "./playactor/offline"
+import { createPairingQueue } from "./playactor/pairing"
+import { validAccountId } from "./playactor/offline"
 import { discoverDevices } from "./playactor/discovery"
 import { Settings } from "./services"
 import { createErrorLogger } from "./util/error-logger"
 
 const debug = createDebugger("@ha:ps5:webserver")
-const debugPa = createDebugger("@ha:ps5:webserver:playactor")
 const logError = createErrorLogger()
 
 let app: Express | undefined = undefined
@@ -42,6 +38,7 @@ export function setupWebserver(
   )
   app.use(bodyParser.json())
 
+  const pair = createPairingQueue(credentialStoragePath)
   let discovered: IDiscoveredDevice[] = []
   app.get("/api/discover", async (req, res) => {
     try {
@@ -62,27 +59,25 @@ export function setupWebserver(
   })
 
   app.post("/api/acquire-authentication-link", async (req, res) => {
-    let success = false
-    try {
-      const { device } = req.body as { device: IDiscoveredDevice }
-      debug(`connecting to device: '${device.id}'`)
-
-      await handleDeviceAuthentication(device, credentialStoragePath, {
-        onPerformLogin: async (url) => {
-          success = true
+    // Playactor exposes its login URL only through performLogin.
+    const requester = new OauthCredentialRequester(
+      {
+        logInfo: () => {},
+        logError: () => {},
+        logResult: () => {},
+        prompt: async () => "",
+      },
+      {
+        performLogin: async (url) => {
           res.status(200).send(url)
-          return undefined as unknown as string
+          throw new Error("Login URL returned")
         },
-        onPrompt: async (pt) => {
-          debugPa(pt)
-          return ""
-        },
-      })
-    } catch (e) {
-      if (!success) {
-        logError(e)
-        res.status(500).send(e?.toString())
-      }
+      },
+    )
+    try {
+      await requester.requestForDevice(req.body.device)
+    } catch {
+      if (!res.headersSent) res.status(500).send("Could not start PSN sign-in.")
     }
   })
 
@@ -102,11 +97,7 @@ export function setupWebserver(
       return
     }
     try {
-      const manager = new CredentialManager(
-        offlineRequester(accountId, pin),
-        new WriteOnlyStorage(new DiskCredentialsStorage(credentialStoragePath)),
-      )
-      await manager.getForDevice(device)
+      await pair({ device, accountId, pin })
       res.status(201).end()
     } catch {
       res
@@ -126,16 +117,7 @@ export function setupWebserver(
       }
       debug(`connecting to device: '${device.id}'`)
 
-      await handleDeviceAuthentication(device, credentialStoragePath, {
-        onPerformLogin: async () => {
-          return url
-        },
-        onPrompt: async (pt) => {
-          debugPa(pt)
-          return pin
-        },
-      })
-
+      await pair({ device, url, pin })
       res.status(201).send()
     } catch (e) {
       logError(e)
@@ -148,38 +130,4 @@ export function setupWebserver(
   })
 
   return app
-}
-
-async function handleDeviceAuthentication(
-  device: IDiscoveredDevice,
-  credentialStoragePath: string,
-  handlers: {
-    onPerformLogin: (url: string) => Promise<string>
-    onPrompt: (promptText: string) => Promise<string>
-  },
-): Promise<void> {
-  const x: IInputOutput = {
-    logError: (e) => {
-      logError(e)
-    },
-    logInfo: (m) => {
-      debugPa(m)
-    },
-    logResult: (r) => {
-      debugPa(r)
-    },
-
-    prompt: handlers.onPrompt,
-  }
-
-  const credentialRequester = new OauthCredentialRequester(x, {
-    performLogin: handlers.onPerformLogin,
-  })
-
-  const cm = new CredentialManager(
-    credentialRequester,
-    new WriteOnlyStorage(new DiskCredentialsStorage(credentialStoragePath)),
-  )
-
-  await cm.getForDevice(device)
 }

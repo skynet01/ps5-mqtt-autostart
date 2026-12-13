@@ -108,6 +108,22 @@ describe("getLocalSubnetBroadcastAddresses", () => {
 })
 
 describe("discoverDevices", () => {
+  it("shares overlapping scans, filters per caller and releases the socket", async () => {
+    mockInterfaces("192.168.1.1")
+    answersOn.set("255.255.255.255", deviceResponse("other", "PS4"))
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        discoverDevices({ allowPs4Devices: i === 0, timeoutMillis: 50 }),
+      ),
+    )
+    expect(results[0]).toHaveLength(1)
+    expect(results[1]).toEqual([])
+    expect(sockets).toHaveLength(1)
+    expect(sockets[0].peakMessageListeners).toBe(2)
+    await discoverDevices({ allowPs4Devices: true, timeoutMillis: 50 })
+    expect(sockets).toHaveLength(2)
+  })
+
   // Regression test for https://github.com/FunkeyFlo/ps5-mqtt/issues/682:
   // on a multihomed host (HAOS bridged onto both a primary LAN and an
   // "iot-cloud" VLAN), the discovery ping used to target only the global

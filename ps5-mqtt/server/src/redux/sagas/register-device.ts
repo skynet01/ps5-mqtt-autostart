@@ -1,3 +1,4 @@
+import { publishRetained } from "../../util/publish-retained"
 import type MQTT from "async-mqtt"
 import { call, getContext, put } from "redux-saga/effects"
 
@@ -13,14 +14,9 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
 
   const deviceConfig = HaMqtt.getMqttDeviceConfig(device)
 
-  yield call<
-    (
-      topic: string,
-      message: string | Buffer,
-      { qos, retain }: MQTT.IClientPublishOptions,
-    ) => Promise<MQTT.IPublishPacket>
-  >(
-    mqtt.publish.bind(mqtt),
+  yield call(
+    publishRetained,
+    mqtt,
     `${discoveryTopic}/switch/${device.id}/power/config`,
     // https://www.home-assistant.io/integrations/switch.mqtt/
     JSON.stringify(<HaMqtt.Config.MqttSwitchEntity>{
@@ -43,17 +39,11 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
       icon: "mdi:sony-playstation",
       device: deviceConfig,
     }),
-    { qos: 1, retain: true },
   )
 
-  yield call<
-    (
-      topic: string,
-      message: string | Buffer,
-      { qos, retain }: MQTT.IClientPublishOptions,
-    ) => Promise<MQTT.IPublishPacket>
-  >(
-    mqtt.publish.bind(mqtt),
+  yield call(
+    publishRetained,
+    mqtt,
     `${discoveryTopic}/sensor/${device.id}/activity/config`,
     JSON.stringify(<HaMqtt.Config.MqttSensorEntity>{
       availability: [
@@ -70,7 +60,6 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
       json_attributes_topic: `ps5-mqtt/${device.id}`,
       value_template: "{{ value_json.activity }}",
     }),
-    { qos: 1, retain: true },
   )
 
   // Autostart is configured in the add-on options now. Remove the old
@@ -80,7 +69,7 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
       `${discoveryTopic}/switch/${device.id}/minion_autostart/config`,
       `ps5-mqtt/${device.id}/set/minion_autostart`,
     ]) {
-      yield call(() => mqtt.publish(topic, "", { qos: 1, retain: true }))
+      yield call(publishRetained, mqtt, topic, "")
     }
   }
 

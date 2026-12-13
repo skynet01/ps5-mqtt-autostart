@@ -47,12 +47,28 @@ function* checkDevicesState() {
           updateHomeAssistant({
             ...device,
             status: updatedDevice.status,
+            extras: updatedDevice.extras,
             activity:
               updatedDevice.status !== "AWAKE"
                 ? undefined
                 : updatedDevice.activity,
             available: true,
             checkFailures: 0,
+          }),
+        )
+      } else if (
+        device.extras?.["running-app-titleid"] !==
+          updatedDevice.extras?.["running-app-titleid"] ||
+        device.extras?.["running-app-name"] !==
+          updatedDevice.extras?.["running-app-name"]
+      ) {
+        // Carry local foreground changes into delayed launch checks without
+        // another console query or a PSN account.
+        yield put(
+          updateDevice({
+            id: device.id,
+            checkFailures: 0,
+            extras: updatedDevice.extras,
           }),
         )
       } else if ((device.checkFailures ?? 0) > 0) {

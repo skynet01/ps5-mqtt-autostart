@@ -3,6 +3,17 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.10-autoloader - Unreleased
+
+Based on upstream PS5 MQTT 1.9.5.
+
+- Cancel stale launch checks after a new wake. Skip delayed restarts and menu
+  actions when the console reports a game in progress.
+- Keep polling after invalid power commands or failed MQTT updates. Retry the
+  latest device state when the broker reconnects.
+- Release sockets after pairing timeouts and save registrations one at a time.
+- Share overlapping discovery scans. Background scans run at least 5.5 seconds apart.
+
 ## 1.9.9-autoloader - 2026-12-13
 
 Based on upstream PS5 MQTT 1.9.5.

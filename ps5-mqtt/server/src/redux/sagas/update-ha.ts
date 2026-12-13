@@ -1,3 +1,4 @@
+import { publishRetained } from "../../util/publish-retained"
 import type MQTT from "async-mqtt"
 import { call, getContext } from "redux-saga/effects"
 
@@ -7,14 +8,9 @@ import type { UpdateHomeAssistantAction } from "../types"
 function* updateHomeAssistant({ payload: device }: UpdateHomeAssistantAction) {
   const mqtt: MQTT.AsyncClient = yield getContext(MQTT_CLIENT)
 
-  yield call<
-    (
-      topic: string,
-      message: string | Buffer,
-      opts: MQTT.IClientPublishOptions,
-    ) => Promise<MQTT.IPublishPacket>
-  >(
-    mqtt.publish.bind(mqtt),
+  yield call(
+    publishRetained,
+    mqtt,
     `ps5-mqtt/${device.id}`,
     JSON.stringify({
       power: device.status,
@@ -30,7 +26,6 @@ function* updateHomeAssistant({ payload: device }: UpdateHomeAssistantAction) {
       title_image: device.activity?.titleImage,
       title_name: device.activity?.titleName,
     }),
-    { qos: 1, retain: true },
   )
 }
 

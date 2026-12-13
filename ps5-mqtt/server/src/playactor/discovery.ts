@@ -93,6 +93,30 @@ export interface DiscoverDevicesConfig {
   timeoutMillis: number
 }
 
+// Both the UI and the background poller use the same broadcast targets.
+// Playactor shares its UDP socket and only drops listeners at the last close.
+let activeScan:
+  { target?: string; result: Promise<IDiscoveredDevice[]> } | undefined
+
+export async function discoverDevices(config: DiscoverDevicesConfig) {
+  const target = config.deviceDiscoveryBroadcastAddress
+  while (activeScan && activeScan.target !== target) {
+    await activeScan.result.catch(() => {})
+  }
+  if (!activeScan) {
+    activeScan = {
+      target,
+      result: scan(config).finally(() => {
+        activeScan = undefined
+      }),
+    }
+  }
+  const devices = await activeScan.result
+  return config.allowPs4Devices
+    ? devices
+    : devices.filter((d) => d.type === DeviceType.PS5)
+}
+
 /**
  * A user-provided deviceDiscoveryBroadcastAddress is an explicit override
  * (e.g. for a documented single-VLAN setup) and is used as-is, unchanged
@@ -100,8 +124,7 @@ export interface DiscoverDevicesConfig {
  * is targeted alongside the global broadcast, so single-homed setups keep
  * working exactly as before while multihomed setups now reach every subnet.
  */
-export async function discoverDevices({
-  allowPs4Devices,
+async function scan({
   deviceDiscoveryBroadcastAddress,
   timeoutMillis,
 }: DiscoverDevicesConfig): Promise<IDiscoveredDevice[]> {
@@ -122,8 +145,5 @@ export async function discoverDevices({
     discoveredById.set(device.id, device)
   }
 
-  const devices = [...discoveredById.values()]
-  return allowPs4Devices
-    ? devices
-    : devices.filter((device) => device.type === DeviceType.PS5)
+  return [...discoveredById.values()]
 }

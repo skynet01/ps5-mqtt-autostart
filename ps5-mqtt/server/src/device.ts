@@ -6,6 +6,7 @@ export interface Playstation {
     address: string
     port: number
   }
+  extras?: Record<string, string>
   systemVersion: string
   type: "PS4" | "PS5"
 }

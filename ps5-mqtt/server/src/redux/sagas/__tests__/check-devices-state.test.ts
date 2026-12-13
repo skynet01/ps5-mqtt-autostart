@@ -15,6 +15,23 @@ describe("Check Devices State saga", () => {
     jest.clearAllMocks()
   })
 
+  test("updates foreground activity while power stays awake without PSN", async () => {
+    const extras = { "running-app-titleid": "Game" }
+    const client = makeClient({
+      check: jest.fn().mockResolvedValue(makeDevice({ extras })),
+    })
+    const { effects } = await expectSaga(checkDevicesState)
+      .withState(stateWith(makeDevice()))
+      .provide([[matchers.getContext(PLAYACTOR_CLIENT), client]])
+      .run()
+    expect(putActions(effects.put)).toEqual([
+      {
+        type: "UPDATE_DEVICE",
+        payload: { id: "mock-id-1", checkFailures: 0, extras },
+      },
+    ])
+  })
+
   test("does not update HA when status is unchanged and device is available", async () => {
     const device = makeDevice({ status: "AWAKE", available: true })
     const client = makeClient({
