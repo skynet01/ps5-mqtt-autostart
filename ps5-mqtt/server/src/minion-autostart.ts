@@ -380,6 +380,72 @@ export function retryableSessionFailure(message: string) {
 
 export const SESSION_RETRY_DELAY_MS = 5_000
 
+// After a session that found no home screen: long enough for the PS5 to load it
+// and to let go of that session (5 s was met with "Remote is already in use").
+export const HOME_SCREEN_RETRY_DELAY_MS = 9_000
+
+// The PS5 still holds the last session for a few seconds after it ends.
+export function remoteAlreadyInUse(message: string) {
+  return /Remote is already in use|Remote Play on Console is already in use/.test(
+    message,
+  )
+}
+
+// How long a launch keeps retrying while the PS5 refuses Remote Play, as it
+// does on its profile screen after a wake.
+export const PROFILE_WAIT_MS = 30_000
+
+export async function playWithRetries(
+  name: string,
+  play: (route: AutostartRoute) => Promise<unknown>,
+  canLaunch: () => boolean,
+  wait: (ms: number) => Promise<void> = sleep,
+  now = Date.now,
+) {
+  const deadline = now() + PROFILE_WAIT_MS
+  let route: AutostartRoute = "direct"
+  let misses = 0
+  for (let attempt = 1; ; attempt++) {
+    if (!canLaunch()) {
+      debug(
+        "Cancelled launch on %s: wake expired, autostart off or game running",
+        name,
+      )
+      return false
+    }
+    try {
+      await play(route)
+      return true
+    } catch (error) {
+      const { stderr = "" } = error as { stderr?: string }
+      if (stderr.includes("Cross pressed")) throw error
+      const missed = route === "direct" && directRouteMissedSwitch(stderr)
+      const busy = remoteAlreadyInUse(stderr)
+      if (!missed && !busy && !retryableSessionFailure(stderr)) throw error
+      if (!canLaunch()) return false
+      const delay = missed ? HOME_SCREEN_RETRY_DELAY_MS : SESSION_RETRY_DELAY_MS
+      // A single Takion timeout can consume the entire window. Allow one retry.
+      if (attempt > 1 && now() + delay >= deadline) throw error
+      if (missed && ++misses >= 2) route = "menu"
+      debug(
+        "%s on %s. Retrying via %s in %d ms",
+        busy
+          ? "Remote Play busy"
+          : missed
+            ? "Home screen unavailable"
+            : takionInitTimedOut(stderr)
+              ? "Takion init timeout"
+              : "Session ended",
+        name,
+        route,
+        delay,
+      )
+      await wait(delay)
+      if (attempt > 1 && now() >= deadline) throw error
+    }
+  }
+}
+
 // The direct route failed at the tab switch (not on the home screen), before
 // any Cross: safe to start over on the menu route.
 export function directRouteMissedSwitch(message: string) {
@@ -480,6 +546,11 @@ export function createMinionAutostart(
           wasAwake === false ||
           (wasAwake === undefined && now() - startedAt >= STARTUP_GRACE_MS)
         if (isAwake && woke && !device.transitioning) {
+          if (running.has(id))
+            debug(
+              "Queued a new wake on %s while the last launch finishes",
+              device.name,
+            )
           pending.add(id)
           void drain(id)
         }
@@ -605,6 +676,7 @@ export function createMinionLauncher(
         JSON.stringify(buildAutostartMacro(options, "menu")),
       )
 
+      debug("%s woke up: opening %s", device.name, options.title)
       if (options.delayMs > 0) {
         debug("Waiting %d ms before opening %s", options.delayMs, options.title)
         await sleep(options.delayMs)
@@ -615,7 +687,13 @@ export function createMinionLauncher(
         ["power", "state", "--config", config],
         { timeout: 10_000 },
       )
-      if (!stderr.includes("discovery: Awake {") || !stillEnabled()) return
+      if (!stderr.includes("discovery: Awake {") || !stillEnabled()) {
+        debug(
+          "Skipping launch on %s: wake expired or console not awake",
+          device.name,
+        )
+        return
+      }
       const game = runningGame(stderr, current())
       if (shouldSkipForGame(game, options)) {
         debug("Skipping launch on %s: %s is running", device.name, game)
@@ -640,96 +718,81 @@ export function createMinionLauncher(
       const canLaunch = () =>
         stillEnabled() &&
         !shouldSkipForGame(runningGame("", current()), options)
-      if (canLaunch()) {
-        const play = (file: string) =>
-          execute(reactor, ["play", file, "--config", config], {
-            timeout: 90_000,
-          })
-        await play(macro)
-          .catch(async (error: unknown) => {
-            const { stderr = "" } = error as { stderr?: string }
-            if (!retryableSessionFailure(stderr) || !stillEnabled()) throw error
-            debug(
-              "Remote Play on %s failed before launch (%s). Retrying once in %d ms",
-              device.name,
-              takionInitTimedOut(stderr)
-                ? "Takion init timeout"
-                : "session ended",
-              SESSION_RETRY_DELAY_MS,
-            )
-            await sleep(SESSION_RETRY_DELAY_MS)
-            if (!canLaunch()) throw error
-            return play(macro)
-          })
-          .catch((error: unknown) => {
-            const { stderr = "" } = error as { stderr?: string }
-            if (!directRouteMissedSwitch(stderr) || !canLaunch()) throw error
-            debug("Tab switch not found on %s; using the menu", device.name)
-            return play(menuMacro)
-          })
-          .catch(async (error: unknown) => {
-            const saved = await keepFailureScreenshots(directory, screenshotDir)
-            throw new Error(
-              describeReactorFailure(error) +
-                (saved.length
-                  ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
-                  : ""),
-            )
-          })
-        debug("Opened %s on %s", options.title, device.name)
+      const opened = await playWithRetries(
+        device.name,
+        (route) =>
+          execute(
+            reactor,
+            [
+              "play",
+              route === "direct" ? macro : menuMacro,
+              "--config",
+              config,
+            ],
+            {
+              timeout: 90_000,
+            },
+          ),
+        canLaunch,
+      ).catch(async (error: unknown) => {
+        const saved = await keepFailureScreenshots(directory, screenshotDir)
+        throw new Error(
+          describeReactorFailure(error) +
+            (saved.length
+              ? ` (screenshots kept in ${screenshotDir}: ${saved.join(", ")})`
+              : ""),
+        )
+      })
+      if (!opened) return
+      debug("Opened %s on %s", options.title, device.name)
 
-        if (
-          options.verifyMs > 0 &&
-          (options.goToGames ||
-            (options.restartIfPortClosed && options.probePort !== undefined))
-        ) {
-          await sleep(options.verifyMs)
-          if (!stillEnabled()) return
-          const port =
-            options.probePort === undefined
-              ? undefined
-              : await probePort(
-                  device.address.address,
-                  options.probePort,
-                  3_000,
-                )
-          // The user may have started a game during the verification delay
-          // or while the port check was outstanding. Never restart over it.
-          if (!stillEnabled()) return
-          const action = verifyAction(port, options, runningGame("", current()))
-          debug(
-            "After launch on %s (%d ms): port %s is %s",
-            device.name,
-            options.verifyMs,
-            options.probePort ?? "-",
-            port ?? "not checked",
-          )
-          if (action === "games") {
-            // Reactor's games-menu: PS, down to the Home icon, Cross, Games.
-            await execute(reactor, ["play", "games-menu", "--config", config], {
-              timeout: 60_000,
-            }).catch((error: unknown) => {
-              throw new Error(describeReactorFailure(error))
-            })
-            debug("Went to the Games tab on %s", device.name)
-          } else if (action === "restart") {
-            if (!restartBudget.take()) {
-              throw new Error(
-                `${options.title} did not open port ${options.probePort}; not restarting ${device.name} again (${MAX_VERIFY_RESTARTS} restarts in the last ${VERIFY_RESTART_WINDOW_MS / 60_000} minutes)`,
-              )
-            }
-            debug(
-              "%s did not open port %d; restarting %s",
-              options.title,
-              options.probePort,
-              device.name,
+      if (
+        options.verifyMs > 0 &&
+        (options.goToGames ||
+          (options.restartIfPortClosed && options.probePort !== undefined))
+      ) {
+        await sleep(options.verifyMs)
+        if (!stillEnabled()) return
+        const port =
+          options.probePort === undefined
+            ? undefined
+            : await probePort(device.address.address, options.probePort, 3_000)
+        // The user may have started a game during the verification delay
+        // or while the port check was outstanding. Never restart over it.
+        if (!stillEnabled()) return
+        const action = verifyAction(port, options, runningGame("", current()))
+        debug(
+          "After launch on %s (%d ms): port %s is %s",
+          device.name,
+          options.verifyMs,
+          options.probePort ?? "-",
+          port ?? "not checked",
+        )
+        if (action === "games") {
+          // Reactor's games-menu: PS, down to the Home icon, Cross, Games.
+          await execute(reactor, ["play", "games-menu", "--config", config], {
+            timeout: 60_000,
+          }).catch((error: unknown) => {
+            throw new Error(describeReactorFailure(error))
+          })
+          debug("Went to the Games tab on %s", device.name)
+        } else if (action === "restart") {
+          if (!restartBudget.take()) {
+            throw new Error(
+              `${options.title} did not open port ${options.probePort}; not restarting ${device.name} again (${MAX_VERIFY_RESTARTS} restarts in the last ${VERIFY_RESTART_WINDOW_MS / 60_000} minutes)`,
             )
-            await execute(reactor, ["power", "restart", "--config", config], {
-              timeout: 120_000,
-            }).catch((error: unknown) => {
-              throw new Error(describeReactorFailure(error))
-            })
           }
+          debug(
+            "%s did not open port %d; restarting %s",
+            options.title,
+            options.probePort,
+            device.name,
+          )
+          await execute(reactor, ["power", "restart", "--config", config], {
+            timeout: 120_000,
+          }).catch((error: unknown) => {
+            throw new Error(describeReactorFailure(error))
+          })
         }
       }
     } finally {

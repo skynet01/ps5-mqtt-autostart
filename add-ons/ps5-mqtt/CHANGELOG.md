@@ -3,7 +3,17 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
-## 1.9.10-autoloader - Unreleased
+## 1.9.11-autoloader - 2026-12-15
+
+Based on upstream PS5 MQTT 1.9.5. Includes the local 1.9.10 fixes below.
+
+- Retry Remote Play while the PS5 wakes. After two missed home screen
+  checks, try the menu. Thanks to @bornaradusin for [#3](https://github.com/skynet01/ps5-mqtt-autostart/pull/3).
+- Cancel retries if the wake expires, autostart turns off or a game needs
+  to be left alone. Never retry after pressing Cross.
+- Log the autostart setting at startup and explain retries in the add-on log.
+
+## 1.9.10-autoloader - Local build
 
 Based on upstream PS5 MQTT 1.9.5.
 

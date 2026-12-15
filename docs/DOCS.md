@@ -8,10 +8,17 @@ Remote Play > Link Device** and enter the eight-digit PIN in the web UI.
 Pairing saves the Remote Play registration locally. PSN sign-in is optional.
 
 If the log says Takion received no init ACK, the Remote Play stream timed out
-before launch. Autostart retries once after five seconds. If it keeps happening,
+before launch. If it keeps happening,
 check UDP traffic between the host and PS5. Docker needs `network_mode: host`.
 
 ## Open a game or app on wake
+
+If Remote Play is busy or still starting, the add-on waits five seconds
+before trying again. If the home screen is missing, it waits nine seconds
+and tries the menu after two misses. It allows 30 seconds for retries,
+with one retry even if the first connection takes longer. It stops retrying
+once Reactor presses Cross. If the PS5 stops at the profile screen after
+a full shutdown, select a profile on the console.
 
 Autostart is set in the add-on's **autostart** options and applies to every
 PS5 the add-on finds. Turn it off with `enabled: false`. A console that is

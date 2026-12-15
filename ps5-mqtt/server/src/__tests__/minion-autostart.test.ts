@@ -12,9 +12,11 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import type { Device } from "../redux/types"
 import {
+  playWithRetries,
   buildAutostartMacro,
   createRestartBudget,
   retryableSessionFailure,
+  remoteAlreadyInUse,
   describeReactorFailure,
   directRouteMissedSwitch,
   keepFailureScreenshots,
@@ -566,5 +568,97 @@ describe("Reactor features", () => {
     )
     expect(select).not.toHaveProperty("title_match")
     expect(withReactorFeatures(options, true)).toBe(options)
+  })
+})
+
+describe("remoteAlreadyInUse", () => {
+  it("tells a session the PS5 still holds", () => {
+    expect(
+      remoteAlreadyInUse(
+        "[chiaki E] Reported Application Reason: 0x80108b10 (Remote is already in use)",
+      ),
+    ).toBe(true)
+    expect(remoteAlreadyInUse("Takion failed to receive init ack")).toBe(false)
+  })
+})
+
+describe("wake retries", () => {
+  const busy = "Remote is already in use"
+  const missed = "session failed: step 3/8 select_title: entry 1 not found"
+  const timeout =
+    "Takion failed to receive init ack session failed: connect: timed out waiting for the session to connect"
+  function simulate(errors: string[], change = () => {}, duration = 0) {
+    let clock = 0
+    let enabled = true
+    let game: string | undefined
+    const routes: string[] = []
+    const delays: number[] = []
+    const run = () =>
+      playWithRetries(
+        "test",
+        async (route) => {
+          routes.push(route)
+          clock += duration
+          const stderr = errors.shift()
+          if (stderr) throw Object.assign(new Error("play"), { stderr })
+        },
+        () =>
+          enabled &&
+          !shouldSkipForGame(game, {
+            ...resolveAutostartOptions({}),
+            skipIfGameRunning: true,
+            goHomeFirst: false,
+          }),
+        async (ms) => {
+          clock += ms
+          delays.push(ms)
+          change()
+        },
+        () => clock,
+      )
+    return {
+      run,
+      routes,
+      delays,
+      disable: () => {
+        enabled = false
+      },
+      startGame: () => {
+        game = "test"
+      },
+    }
+  }
+  it.each(["disable", "startGame"] as const)(
+    "cancels after %s during backoff",
+    async (action) => {
+      const test = simulate([timeout], () => test[action]())
+      expect(await test.run()).toBe(false)
+      expect(test.delays).toEqual([5000])
+      expect(test.routes).toEqual(["direct"])
+    },
+  )
+  it("tries the menu after two misses and keeps that route while busy", async () => {
+    const test = simulate([missed, missed, busy])
+    expect(await test.run()).toBe(true)
+    expect(test.routes).toEqual(["direct", "direct", "menu", "menu"])
+    expect(test.delays).toEqual([9000, 9000, 5000])
+  })
+  it.each([busy, missed, timeout])(
+    "stops after Cross even with %s",
+    async (error) => {
+      const test = simulate(["Cross pressed\n" + error])
+      await expect(test.run()).rejects.toThrow("play")
+      expect(test.delays).toEqual([])
+    },
+  )
+  it("does not schedule retries beyond the window", async () => {
+    const test = simulate(Array(10).fill(busy), undefined, 1000)
+    await expect(test.run()).rejects.toThrow("play")
+    expect(test.delays).toHaveLength(4)
+  })
+  it("allows one retry after a slow first timeout", async () => {
+    const test = simulate([timeout, timeout], undefined, 40000)
+    await expect(test.run()).rejects.toThrow("play")
+    expect(test.delays).toEqual([5000])
   })
 })

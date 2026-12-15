@@ -49,6 +49,7 @@ const debug = createDebugger("@ha:ps5")
 const debugSmartCheck = createDebugger("@ha:ps5:smart-check")
 const debugMqtt = createDebugger("@ha:ps5:mqtt")
 const debugState = createDebugger("@ha:state")
+const debugMinion = createDebugger("@ha:ps5:minion")
 const logError = createErrorLogger()
 
 const createMqtt = async (
@@ -180,6 +181,21 @@ export async function run() {
           true,
         )
       : undefined
+  // Shown with the default log filter, so a quiet log says why.
+  if (!reactorPath)
+    debugMinion(
+      "Autostart on wake is off: Reactor isn't installed in this add-on",
+    )
+  else if (!autostartOptions.enabled)
+    debugMinion(
+      "Autostart on wake is off: turn on Open an app on wake in the add-on's Configuration",
+    )
+  else
+    debugMinion(
+      'Autostart on wake is on: opening "%s" on the %s tab',
+      autostartOptions.title,
+      autostartOptions.tab === "media" ? "Media" : "Games",
+    )
 
   const playactorClient = createPlayactorClient({
     credentialStoragePath: settings.credentialStoragePath,
