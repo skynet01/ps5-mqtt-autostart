@@ -3,6 +3,14 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.12-autoloader - 2026-12-16
+
+Based on upstream PS5 MQTT [1.9.6](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.6).
+
+Upstream fixed retries when a PS5 refuses to enter rest mode. The Autoloader
+add-on and Docker image already use Playactor 0.4.1 with the standby patch.
+New tests check that both builds keep that version and apply the patch.
+
 ## 1.9.11-autoloader - 2026-12-15
 
 Based on upstream PS5 MQTT 1.9.5. Includes the local 1.9.10 fixes below.
