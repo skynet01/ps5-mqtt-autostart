@@ -14,6 +14,8 @@ Based on upstream PS5 MQTT [1.9.6](https://github.com/FunkeyFlo/ps5-mqtt/release
   they are used; the helper exits a minute after its last request and only
   answers requests with the token the add-on gave it. Its source is in
   `ps5-helper/`.
+- With `power_off: Turn off`, a Rest mode button per PS5 puts it in rest mode
+  instead of shutting it down.
 
 ## 1.9.12-autoloader - 2026-12-16
 

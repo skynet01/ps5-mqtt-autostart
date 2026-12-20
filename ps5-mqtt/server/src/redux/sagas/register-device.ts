@@ -9,7 +9,7 @@ import type { RegisterDeviceAction } from "../types"
 
 function* registerDevice({ payload: device }: RegisterDeviceAction) {
   const mqtt: MQTT.AsyncClient = yield getContext(MQTT_CLIENT)
-  const { discoveryTopic, minionAutostart }: Settings =
+  const { discoveryTopic, minionAutostart, turnOffFully }: Settings =
     yield getContext(SETTINGS)
 
   const deviceConfig = HaMqtt.getMqttDeviceConfig(device)
@@ -60,6 +60,30 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
       json_attributes_topic: `ps5-mqtt/${device.id}`,
       value_template: "{{ value_json.activity }}",
     }),
+  )
+
+  // With power_off "Turn off" the switch shuts the console down, so a button
+  // keeps rest mode at hand. Removed again when the option is "Rest mode".
+  yield call(
+    publishRetained,
+    mqtt,
+    `${discoveryTopic}/button/${device.id}/rest_mode/config`,
+    turnOffFully
+      ? JSON.stringify({
+          availability: [
+            {
+              topic: `ps5-mqtt/${device.id}`,
+              value_template: "{{ value_json.device_status }}",
+            },
+          ],
+          name: "rest mode",
+          unique_id: `${device.id}_rest_mode_ps5mqtt`,
+          command_topic: `ps5-mqtt/${device.id}/set/rest_mode`,
+          payload_press: "PRESS",
+          icon: "mdi:power-sleep",
+          device: deviceConfig,
+        })
+      : "",
   )
 
   // Autostart is configured in the add-on options now. Remove the old

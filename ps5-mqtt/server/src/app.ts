@@ -340,6 +340,14 @@ export async function run() {
         }
         if (
           device !== undefined &&
+          deviceProperty === "rest_mode" &&
+          !packet?.retain
+        ) {
+          store.dispatch(setPowerMode(device, "STANDBY", true))
+          return
+        }
+        if (
+          device !== undefined &&
           deviceProperty === "power" &&
           (data === "AWAKE" || data === "STANDBY")
         ) {

@@ -77,6 +77,10 @@ menu, Turn Off PS5) instead of putting it in rest mode. The default is
 `Rest mode`. A fully off PS5 can't be woken over the network, so Home
 Assistant can't turn it back on; use its PS button.
 
+With `Turn off`, each PS5 also gets a **Rest mode** button
+(`button.<ps5>_rest_mode`, or anything published to
+`ps5-mqtt/<console id>/set/rest_mode`), which puts it in rest mode instead.
+
 ## Running app, Close game and Open app (jailbroken PS5)
 
 PlayStation's network protocols can wake a PS5 and put it in rest mode, but
