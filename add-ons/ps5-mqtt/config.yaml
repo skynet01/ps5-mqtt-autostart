@@ -1,4 +1,4 @@
-version: 1.9.12-autoloader
+version: 1.10.0-autoloader
 slug: ps5_mqtt_autoloader
 name: PS5 MQTT Autoloader
 description: Control PS5 consoles via MQTT and open a game or app on wake
@@ -44,6 +44,7 @@ options:
   ps5:
     power_off: Rest mode
     include_ps4_devices: false
+    apps_helper: false
   advanced:
     logger: "@ha:ps5:*"
     device_check_interval: 5000
@@ -85,6 +86,7 @@ schema:
   ps5:
     power_off: list(Rest mode|Turn off)?
     include_ps4_devices: bool?
+    apps_helper: bool?
     login_passcode: str?
     device_discovery_broadcast_address: str?
   advanced:

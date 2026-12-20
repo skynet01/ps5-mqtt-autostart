@@ -60,6 +60,11 @@ RUN mkdir -p /app/ps5-mqtt
 COPY app/ ./app/ps5-mqtt/
 COPY run.sh ./app/ps5-mqtt/run.sh
 
+# The PS5 helper payload for Running app, Close game and Open app
+# (built from ps5-helper/ with ps5-helper/build.sh).
+COPY ps5-mqtt-helper.elf /app/ps5-mqtt/ps5-mqtt-helper.elf
+ENV PS5_MQTT_HELPER_ELF=/app/ps5-mqtt/ps5-mqtt-helper.elf
+
 RUN cd /app/ps5-mqtt/server && \
     npm install --omit=dev --omit=optional
 

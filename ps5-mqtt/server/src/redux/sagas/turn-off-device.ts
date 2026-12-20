@@ -21,7 +21,9 @@ function* turnOffDevice(action: ChangePowerModeAction) {
   const playactor: PlayactorClient = yield getContext(PLAYACTOR_CLIENT)
   const settings: Settings | undefined = yield getContext(SETTINGS)
   const powerOff: ((device: Device) => Promise<void>) | undefined =
-    settings?.turnOffFully ? yield getContext(POWER_OFF) : undefined
+    settings?.turnOffFully && !action.payload.restMode
+      ? yield getContext(POWER_OFF)
+      : undefined
 
   yield put(
     setTransitioning(

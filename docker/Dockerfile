@@ -59,6 +59,8 @@ RUN sh /opt/ps5-mqtt-standby-patch.sh && mkdir -p ~/.config/playactor
 COPY add-ons/ps5-mqtt/app/ /app/ps5-mqtt/
 RUN cd /app/ps5-mqtt/server && npm install --omit=dev --omit=optional
 COPY docker/run.sh /app/ps5-mqtt/run.sh
+COPY add-ons/ps5-mqtt/ps5-mqtt-helper.elf /app/ps5-mqtt/ps5-mqtt-helper.elf
+ENV PS5_MQTT_HELPER_ELF=/app/ps5-mqtt/ps5-mqtt-helper.elf
 RUN chmod a+x /app/ps5-mqtt/run.sh
 
 ENV CREDENTIAL_STORAGE_PATH=/config/credentials.json \
