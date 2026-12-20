@@ -2,4 +2,5 @@
 *
 !add-ons/ps5-mqtt/app/
 !add-ons/ps5-mqtt/standby-patch.sh
+!add-ons/ps5-mqtt/ps5-mqtt-helper.elf
 !docker/run.sh

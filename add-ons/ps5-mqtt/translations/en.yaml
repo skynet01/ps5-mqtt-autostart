@@ -19,6 +19,13 @@ configuration:
           again until it's turned on with the PS button.
       include_ps4_devices:
         name: Include PS4 consoles
+      apps_helper:
+        name: Running app, Close game and Open app (jailbroken PS5)
+        description: >-
+          Adds a Running app sensor, a Close game button and an Open app text
+          (a title id such as PPSA01411) to each PS5. They need a jailbroken
+          PS5 with an ELF loader on port 9021: the add-on sends it a small
+          helper when needed, which exits again after a minute.
       login_passcode:
         name: Login passcode (optional)
         description: The PS5 profile's sign-in passcode, if it has one.

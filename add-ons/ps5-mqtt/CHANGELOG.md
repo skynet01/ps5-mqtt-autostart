@@ -3,6 +3,18 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.10.0-autoloader - 2026-12-20
+
+Based on upstream PS5 MQTT [1.9.6](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.6).
+
+- Running app, Close game and Open app for jailbroken PS5s (`apps_helper`,
+  off by default): a Running app sensor with the running apps as attributes,
+  a Close game button and an Open app text that takes a title id. The add-on
+  sends the PS5 a small helper payload through its ELF loader (port 9021) when
+  they are used; the helper exits a minute after its last request and only
+  answers requests with the token the add-on gave it. Its source is in
+  `ps5-helper/`.
+
 ## 1.9.12-autoloader - 2026-12-16
 
 Based on upstream PS5 MQTT [1.9.6](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.6).

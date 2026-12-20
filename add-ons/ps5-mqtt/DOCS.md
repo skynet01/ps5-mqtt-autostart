@@ -77,6 +77,45 @@ menu, Turn Off PS5) instead of putting it in rest mode. The default is
 `Rest mode`. A fully off PS5 can't be woken over the network, so Home
 Assistant can't turn it back on; use its PS button.
 
+## Running app, Close game and Open app (jailbroken PS5)
+
+PlayStation's network protocols can wake a PS5 and put it in rest mode, but
+they can't tell which app is running, close a game or open an app by its
+title id. With `apps_helper: true` (under **PS5 Power Settings**), each PS5
+gets three more entities:
+
+| Entity                             | What it does                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sensor.<ps5>_running_app`         | The game or app in front (`none` when nothing runs). Its attributes are its `title_id` and `apps`, every app running with its title id and name. |
+| `button.<ps5>_close_game`          | Closes the game or app in front.                                                                                                                 |
+| `text.<ps5>_open_app`              | Set it to a title id (for example `PPSA01411`) to open that game or app. A game already running is closed first.                                 |
+| `button.<ps5>_refresh_running_app` | Reads the running app again (diagnostic).                                                                                                        |
+
+They need a jailbroken PS5 with an ELF loader listening on port 9021, as
+elfldr does. When one of them is used, the add-on sends the PS5 a small
+helper payload (built from `ps5-helper/` in this repository), asks it, and the
+helper exits on its own a minute after the last request. The helper answers
+only the add-on: each copy carries a random token the add-on writes into it,
+and refuses requests without it. It listens on port 9095 while it runs.
+
+From an automation or script, for example:
+
+```yaml
+- action: text.set_value
+  target:
+    entity_id: text.ps5_open_app
+  data:
+    value: PPSA01411
+- action: button.press
+  target:
+    entity_id: button.ps5_close_game
+```
+
+The same commands work over MQTT: publish a title id to
+`ps5-mqtt/<console id>/set/open_app`, or anything to
+`ps5-mqtt/<console id>/set/close_game` or `.../set/refresh_apps`. The state is
+on `ps5-mqtt/<console id>/apps`.
+
 ## Smart device checks
 
 PS5 MQTT checks each console every `device_check_interval` to see whether it
