@@ -104,10 +104,15 @@ function send(
       socket.destroy(new Error(`${host}:${port} didn't take the helper`)),
     )
     socket.on("error", reject)
-    socket.on("connect", () => socket.end(data))
-    socket.on("close", (hadError) => {
-      if (!hadError) resolve()
-    })
+    // elfldr keeps the connection open while the payload runs: once the
+    // whole file is sent, stop waiting and let go of the socket.
+    socket.on("connect", () =>
+      socket.end(data, () => {
+        socket.setTimeout(0)
+        socket.destroy()
+        resolve()
+      }),
+    )
   })
 }
 
