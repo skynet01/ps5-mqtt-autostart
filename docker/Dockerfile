@@ -39,12 +39,12 @@ RUN set -eux; \
     printf '%s\n' '#!/bin/sh' 'exec /opt/psreactor/ld-linux.so --library-path /opt/psreactor/glibc /opt/psreactor/reactor "$@"' > /opt/psreactor/launch; \
     chmod 755 /opt/psreactor/launch
 
-FROM alpine:3.21
+FROM node:26.15.1-alpine3.24
 
 ENV LANG=C.UTF-8
 
 # tini reaps any orphaned child processes as PID 1.
-RUN apk add --no-cache "nodejs>=22.23.4" npm tini
+RUN apk add --no-cache tini
 
 COPY --from=reactor-runtime /opt/psreactor /opt/psreactor
 ENV PS5_MQTT_REACTOR_PATH=/opt/psreactor/launch

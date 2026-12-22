@@ -3,6 +3,13 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.13-autoloader - 2026-12-22
+
+Based on upstream PS5 MQTT 1.9.8.
+
+- Update the add-on and Docker image to Node.js 26.15.1 and Alpine 3.24.
+- Include upstream dependency fixes from 1.9.7 and 1.9.8.
+
 ## 1.9.12-autoloader - 2026-12-16
 
 Based on upstream PS5 MQTT [1.9.6](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.6).
