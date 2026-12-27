@@ -261,7 +261,7 @@ describe("Autostart options", () => {
     ).toEqual({
       enabled: false,
       title: "PS5Upload Minion",
-      readings: ["PS5 Upload Minion"],
+      readings: ["PSSUpload Minion"],
       titlePrefix: false,
       tab: "media",
       probePort: 9000,
@@ -272,6 +272,18 @@ describe("Autostart options", () => {
       goToGames: false,
       restartIfPortClosed: false,
     })
+  })
+
+  // Reactor's OCR model on its own 720p home-screen captures: the "5" of the
+  // small tile label comes back as "S", and Netflix loses letters.
+  it.each([
+    ["PS5Upload", ["PSSUpload"]],
+    ["ps5upload minion", ["psSupload minion"]],
+    ["PS5 Tool v0.5", ["PSS Tool v0.S", "PSS Tool v0.5"]],
+    ["Netflix", ["Netix"]],
+    ["WebKit Autoloader", []],
+  ])("also accepts how Reactor misreads %s", (title, readings) => {
+    expect(resolveAutostartOptions({ title }).readings).toEqual(readings)
   })
 
   it("turns the probe off for port 0 and ignores a negative delay", () => {
@@ -322,7 +334,7 @@ describe("Autostart options", () => {
     expect(menu.steps[1]).toEqual({ action: "macro", name: "media-menu" })
     expect(titleStep(menu.steps)).toMatchObject({
       title: "PS5Upload Minion",
-      readings: ["PS5 Upload Minion"],
+      readings: ["PSSUpload Minion"],
     })
   })
 
@@ -434,6 +446,30 @@ describe("Reactor failure message", () => {
     )
     expect(describeReactorFailure(new Error("boom"))).toBe(
       "Reactor play failed: boom",
+    )
+  })
+})
+
+describe("Reactor title-not-found message", () => {
+  it("lists the titles it read and leaves out chiaki's session lines", () => {
+    const stderr = [
+      'reactor [+7.0s] step 4/5: select title "My App": tile 0: read "All Apps" [press -, settle -]',
+      'reactor [+8.0s] step 4/5: select title "My App": tile 1: read "PSSUpload Minion" [press 150 ms]',
+      'reactor [+9.0s] step 4/5: select title "My App": tile 2: read "App Library" [press 150 ms]',
+      ...Array.from({ length: 8 }, () => "[chiaki I] Ctrl stopped"),
+      'reactor [+9.9s] session failed: step 4/5 select_title: title "My App" not found: reached the end of the row after 3 moves; Cross not pressed',
+    ].join("\n")
+    const message = describeReactorFailure({ stderr }, 1)
+    expect(message).toContain(
+      'Titles read: "All Apps", "PSSUpload Minion", "App Library"',
+    )
+    expect(message).toContain("reached the end of the row")
+    expect(message).not.toContain("chiaki")
+  })
+
+  it("keeps chiaki's lines when there is nothing else", () => {
+    expect(describeReactorFailure({ stderr: "[chiaki I] Ctrl stopped" })).toBe(
+      "Reactor play failed: [chiaki I] Ctrl stopped",
     )
   })
 })

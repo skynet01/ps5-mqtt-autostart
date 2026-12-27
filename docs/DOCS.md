@@ -60,11 +60,13 @@ account the check only catches a game the console reports in the foreground.
 
 With `title_match: Starts with`, the first tile whose name starts with the
 title, followed by a space, punctuation or the end of the name, opens. This
-helps with long names and version numbers: `My App` matches "My App v1.2.3". The add-on's patched Reactor build (arm64 only)
-provides this; the official Reactor release only matches whole names.
+helps with long names and version numbers: `My App` matches "My App v1.2.3". Use whole words: `My Ap` matches nothing. The
+add-on's patched Reactor build provides this; the official Reactor release only
+matches whole names.
 
-When a launch fails, the add-on log shows the end of Reactor's output,
-including what it read on screen.
+If the add-on goes along the row but can't find the app, look for `Titles read:`
+in the add-on log. It lists every tile name as the screen reader saw it. Copy
+yours from there into `title`, even if a letter is wrong.
 
 To open the app over a running game, turn `go_home_first` on and
 `skip_if_game_running` off. With `go_home_first` on alone, a detected game

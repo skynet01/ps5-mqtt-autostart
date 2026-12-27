@@ -3,6 +3,28 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.9.14-autoloader - 2026-12-27
+
+Based on upstream PS5 MQTT [1.9.13](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.13).
+
+### Fixed
+
+- Autostart walked past PS5Upload Minion and said it wasn't there, with both
+  Starts with and Exact. The screen reader sees "PS5" as "PSS" on the small
+  tile label, so other names with "PS5" in them could fail too. Netflix had a
+  similar problem.
+- When no tile matches, the log now lists every title that was read, so you
+  can compare them with your setting.
+- The add-on no longer writes the MQTT password and PSN tokens to its log when
+  the logger option is empty or the options file is invalid.
+
+### From upstream
+
+- Console checks no longer start Playactor for every poll or block the add-on
+  while a PS5 is offline.
+- Retry standby when the PS5 refuses or drops the connection.
+- Keep publishing the console's status after a second power command.
+
 ## 1.9.13-autoloader - 2026-12-22
 
 Based on upstream PS5 MQTT 1.9.8.

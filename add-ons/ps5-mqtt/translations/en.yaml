@@ -83,8 +83,8 @@ configuration:
         name: Title match
         description: >-
           "Starts with" opens the first tile whose name starts with the title
-          (Ratchet & Clank matches Ratchet & Clank: Rift Apart). "Exact" needs
-          the whole name.
+          (Ratchet & Clank matches Ratchet & Clank: Rift Apart). Use whole
+          words. "Exact" needs the whole name.
       delay_seconds:
         name: Delay (seconds)
         description: How long to wait after the PS5 wakes before opening the app.

@@ -58,9 +58,15 @@ export interface RawAutostartOptions {
   restart_if_port_closed?: boolean
 }
 
-// OCR misreadings Reactor is known to produce for a title.
-const KNOWN_READINGS: Record<string, string[]> = {
-  "PS5Upload Minion": ["PS5 Upload Minion"],
+// How Reactor's OCR misreads a title on the small tile label. Measured with its
+// model on its home-screen captures (tests/fixtures/title): "PS5Upload Minion"
+// always reads "PSSUpload Minion", and "Netflix" reads "Netix" at 720p. One
+// wrong letter fails both Starts with and Exact, so these count as the title.
+export function misreadings(title: string): string[] {
+  if (title.toLowerCase() === "netflix") return ["Netix"]
+  return [
+    ...new Set([title.replace(/5/g, "S"), title.replace(/(ps)5/gi, "$1S")]),
+  ].filter((reading) => reading !== title)
 }
 
 export const DEFAULT_AUTOSTART: AutostartOptions = {
@@ -85,8 +91,7 @@ export function resolveAutostartOptions(
   const title = raw.title?.trim() || DEFAULT_AUTOSTART.title
   const readings =
     raw.title_readings?.map((r) => r.trim()).filter(Boolean) ??
-    KNOWN_READINGS[title] ??
-    []
+    misreadings(title)
   const tab: AutostartTab =
     raw.tab === undefined
       ? DEFAULT_AUTOSTART.tab
@@ -302,21 +307,32 @@ export function probePort(
   })
 }
 
-// One line with the end of Reactor's output (what OCR read, which step failed),
-// with anything that looks like a key redacted.
+// The tile titles OCR read during a walk, quoted as Reactor logs them.
+function titlesRead(stderr: string) {
+  return [...stderr.matchAll(/: tile \d+: read ("(?:[^"\\]|\\.)*")/g)].map(
+    ([, title]) => title,
+  )
+}
+
+// One line with the titles OCR read and the end of Reactor's output (which step
+// failed), with anything that looks like a key redacted.
 export function describeReactorFailure(error: unknown, lines = 8) {
   const { stderr, message } = error as { stderr?: string; message?: string }
   if (takionInitTimedOut(stderr ?? "")) {
     return "Reactor play failed: Takion received no init ACK. Check Remote Play UDP connectivity to the PS5 and Docker host networking."
   }
-  const tail = (stderr ?? "")
+  const all = (stderr ?? "")
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .slice(-lines)
-    .join(" | ")
+  // Ending a session logs more chiaki lines than fit here.
+  const own = all.filter((line) => !line.startsWith("[chiaki I]"))
+  const tail = (own.length ? own : all).slice(-lines).join(" | ")
+  const titles = titlesRead(stderr ?? "")
+  const read = titles.length ? `Titles read: ${titles.join(", ")} | ` : ""
+  return `Reactor play failed: ${read}${tail || message || "no output"}`
     .replace(/\b[0-9a-fA-F]{16,}\b/g, "<redacted>")
-  return `Reactor play failed: ${tail || message || "no output"}`.slice(0, 1500)
+    .slice(0, 1500)
 }
 
 // Screenshots kept from failed launches; the oldest go past this many.
