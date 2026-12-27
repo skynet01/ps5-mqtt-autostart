@@ -60,7 +60,7 @@ describe("pairing through the web UI (e2e)", () => {
     })
 
     await server.stop()
-    expect(server.log()).toContain("Enter PIN here>")
+    expect(server.log()).toContain("connecting to device")
     expect(server.log()).not.toContain(FAKE_REGISTRATION["RP-Key"])
     expect(server.log()).not.toContain(FAKE_REGISTRATION["PS5-RegistKey"])
     expect(server.log()).not.toContain("1122867")

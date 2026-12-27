@@ -72,6 +72,20 @@ const findFreePort = async (): Promise<number> => {
   return port
 }
 
+const waitForPort = async (port: number): Promise<void> => {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const socket = net.connect(port, "127.0.0.1")
+    const open = await new Promise<boolean>((resolve) => {
+      socket.once("connect", () => resolve(true))
+      socket.once("error", () => resolve(false))
+    })
+    socket.destroy()
+    if (open) return
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error(`Nothing listens on port ${port}`)
+}
+
 const stopChild = async (
   child: ChildProcess,
   closed: Promise<unknown>,
@@ -182,6 +196,8 @@ export async function startServer(
   try {
     // Readiness: the seeded device's registration publishes retained state here.
     await mqtt.waitForMessage(`ps5-mqtt/${deviceId}`, () => true, 30000)
+    // The web server starts after the first publish.
+    await waitForPort(frontendPort)
   } catch (error) {
     await mqtt.end()
     child.kill("SIGKILL")
