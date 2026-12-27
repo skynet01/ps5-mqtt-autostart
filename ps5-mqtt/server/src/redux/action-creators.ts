@@ -5,7 +5,6 @@ import type {
   UpdateHomeAssistantAction,
   SwitchStatus,
   ChangePowerModeAction,
-  CheckDevicesStateAction,
   BoostDeviceChecksAction,
   PollDevicesAction,
   PollDiscoveryAction,
@@ -45,10 +44,6 @@ const setPowerMode = (
     device,
     mode: onState,
   },
-})
-
-const checkDevicesState = (): CheckDevicesStateAction => ({
-  type: "CHECK_DEVICES_STATE",
 })
 
 const checkPsnPresence = (): CheckPsnPresenceAction => ({
@@ -121,7 +116,6 @@ export {
   addDevice,
   registerDevice,
   setPowerMode,
-  checkDevicesState,
   setTransitioning,
   discoverDevices,
   boostDeviceChecks,

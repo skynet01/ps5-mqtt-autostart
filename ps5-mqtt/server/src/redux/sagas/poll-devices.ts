@@ -1,10 +1,10 @@
-import { delay, getContext, put, race, select, take } from "redux-saga/effects"
+import { call, delay, getContext, race, select, take } from "redux-saga/effects"
 import { CHECK_BOOST, Settings, SETTINGS } from "../../services"
 import type { CheckBoost } from "../../smart-check"
 import { createErrorLogger } from "../../util/error-logger"
-import { checkDevicesState } from "../action-creators"
 import { getDeviceList } from "../selectors"
 import type { Device } from "../types"
+import { checkDevicesState } from "./check-devices-state"
 
 const debugError = createErrorLogger()
 
@@ -18,7 +18,11 @@ function* pollDevices() {
   while (true) {
     let interval = checkDevicesInterval
     try {
-      yield put(checkDevicesState())
+      // Wait for the check: it takes 15 seconds to give up on a console that
+      // does not answer, longer than the poll interval. This also lets
+      // whatever stops the polling (a power command) stop the check, so an
+      // older answer cannot overwrite the new state.
+      yield call(checkDevicesState)
 
       // Smart checks: the normal interval while a console is awake (so
       // standby is still noticed quickly), a boost is running, or no console

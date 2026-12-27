@@ -1,11 +1,11 @@
 import { testSaga } from "redux-saga-test-plan"
-import { delay, getContext, put, race, select, take } from "redux-saga/effects"
+import { call, delay, getContext, race, select, take } from "redux-saga/effects"
 
 import { CHECK_BOOST, Settings, SETTINGS } from "../../../services"
 import type { CheckBoost } from "../../../smart-check"
-import { checkDevicesState } from "../../action-creators"
 import { getDeviceList } from "../../selectors"
 import type { Device } from "../../types"
+import { checkDevicesState } from "../check-devices-state"
 import { pollDevices } from "../poll-devices"
 
 const device = (status: Device["status"], available = true) =>
@@ -27,11 +27,11 @@ describe("Poll devices saga", () => {
       .next()
       .is(getContext(SETTINGS))
       .next({ checkDevicesInterval: 7000 } as Settings)
-      .is(put(checkDevicesState()))
+      .is(call(checkDevicesState))
       .next()
       .is(delay(7000))
       .next()
-      .is(put(checkDevicesState()))
+      .is(call(checkDevicesState))
   })
 
   test("waits the idle interval, or a boost, while no console is awake", () => {
@@ -40,13 +40,13 @@ describe("Poll devices saga", () => {
       .next(smart)
       .is(getContext(CHECK_BOOST))
       .next(boost(false))
-      .is(put(checkDevicesState()))
+      .is(call(checkDevicesState))
       .next()
       .is(select(getDeviceList))
       .next([device("STANDBY"), device("AWAKE", false)])
       .is(race({ wait: delay(60000), boost: take("BOOST_DEVICE_CHECKS") }))
       .next({ boost: { type: "BOOST_DEVICE_CHECKS" } })
-      .is(put(checkDevicesState()))
+      .is(call(checkDevicesState))
   })
 
   test("keeps the normal interval before any console is known", () => {
@@ -74,7 +74,7 @@ describe("Poll devices saga", () => {
       .next()
       .next(smart)
       .next(boost(true))
-      .is(put(checkDevicesState()))
+      .is(call(checkDevicesState))
       .next()
       .is(delay(7000))
   })

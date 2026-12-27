@@ -63,10 +63,6 @@ export type UpdateDeviceAction = {
   payload: Partial<Device> & { id: string }
 }
 
-export type CheckDevicesStateAction = {
-  type: "CHECK_DEVICES_STATE"
-}
-
 export type CheckPsnPresenceAction = {
   type: "CHECK_PSN_PRESENCE"
 }
@@ -131,7 +127,6 @@ export type AnyAction =
   | PersistDevicesAction
   | ChangePowerModeAction
   | AddDeviceAction
-  | CheckDevicesStateAction
   | DiscoverDevicesAction
   | BoostDeviceChecksAction
   | PollDevicesAction

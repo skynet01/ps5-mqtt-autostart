@@ -9,20 +9,27 @@ function start() {
     publish: jest.fn().mockResolvedValue({}),
   })
   const dispatch = jest.fn((action) => channel.put(action))
+  const check = jest.fn().mockResolvedValue({ status: "AWAKE" })
+  const device = {
+    id: "ps5",
+    address: { address: "192.0.2.10" },
+    available: true,
+    status: "AWAKE",
+  }
   const task = runSaga(
     {
       channel,
       dispatch,
-      getState: () => ({ devices: {}, accounts: {} }),
+      getState: () => ({ devices: { ps5: device }, accounts: {} }),
       context: {
         MQTT: mqtt,
         SETTINGS: { checkDevicesInterval: 50 },
-        PLAYACTOR_CLIENT: {},
+        PLAYACTOR_CLIENT: { check },
       },
     },
     saga,
   )
-  return { channel, mqtt, task, dispatch }
+  return { channel, mqtt, task, check }
 }
 
 test("a rejected publish leaves workers running and reconnect sends only the latest state", async () => {
@@ -56,14 +63,12 @@ test("a rejected publish leaves workers running and reconnect sends only the lat
 
 test("an invalid power command cannot cancel polling", async () => {
   jest.useFakeTimers()
-  const { channel, dispatch, task } = start()
+  const { channel, check, task } = start()
   try {
     channel.put({ type: "POLL_DEVICES" })
     channel.put({ type: "CHANGE_POWER_MODE", payload: { mode: "OFF" } })
     await jest.advanceTimersByTimeAsync(110)
-    expect(
-      dispatch.mock.calls.filter(([a]) => a.type === "CHECK_DEVICES_STATE"),
-    ).toHaveLength(3)
+    expect(check).toHaveBeenCalledTimes(3)
   } finally {
     task.cancel()
     jest.useRealTimers()
