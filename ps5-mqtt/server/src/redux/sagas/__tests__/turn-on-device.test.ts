@@ -55,6 +55,21 @@ describe("Turn On Device saga", () => {
     expect((update.payload as Device).extras).toEqual({})
   })
 
+  test("keeps the running app of a PS5 that was already awake", async () => {
+    const wake = action("AWAKE")
+    wake.payload.device.status = "AWAKE"
+    wake.payload.device.extras = { "running-app-titleid": "PPSA21567" }
+
+    const { effects } = await expectSaga(turnOnDevice, wake)
+      .provide([[matchers.getContext(PLAYACTOR_CLIENT), makeClient()]])
+      .run()
+
+    const update = putActions(effects.put)[1]
+    expect((update.payload as Device).extras).toEqual({
+      "running-app-titleid": "PPSA21567",
+    })
+  })
+
   test("swallows wake failures and does not report a state update", async () => {
     const client = makeClient({
       wake: jest.fn<Promise<void>, [string]>().mockRejectedValue("boom"),

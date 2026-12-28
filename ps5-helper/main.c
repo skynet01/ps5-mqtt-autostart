@@ -432,7 +432,8 @@ static int serve(int fd) {
   static const char no_memory[] = "{\"ok\":false,\"error\":\"out of memory\"}\n";
   const char *reply = o.failed ? no_memory : o.buf;
   size_t len = o.failed ? sizeof no_memory - 1 : o.len;
-  for (size_t off = 0; off < len;) {
+  time_t until = time(NULL) + 5;
+  for (size_t off = 0; off < len && time(NULL) <= until;) {
     ssize_t w = write(fd, reply + off, len - off);
     if (w <= 0) break;
     off += (size_t)w;

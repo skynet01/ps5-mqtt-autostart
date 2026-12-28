@@ -76,18 +76,14 @@ export function createPs5Apps({
   async function refresh(device: Device) {
     if (!helper) return
     const check = () => checkAwake(device)
-    // Ask again, once, if the status check saw a change meanwhile: the reply
-    // may be from before it. After that the status check's word stands.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const changes = known.get(device.id)?.changes
-      const reply = await helper.list(device.address.address, check)
-      if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
-      if (known.get(device.id)?.changes !== changes) continue
-      const state = appsState(reply as unknown as HelperList)
-      debug("%s runs %s", device.name, state.state)
-      publish(device, state)
-      return
-    }
+    const changes = known.get(device.id)?.changes
+    const reply = await helper.list(device.address.address, check)
+    if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
+    // The status check saw a change meanwhile: the reply may be from before it.
+    if (known.get(device.id)?.changes !== changes) return
+    const state = appsState(reply as unknown as HelperList)
+    debug("%s runs %s", device.name, state.state)
+    publish(device, state)
   }
 
   // Called with every device list the store produces.

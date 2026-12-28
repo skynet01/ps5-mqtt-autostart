@@ -75,11 +75,23 @@ export function patchToken(elf: Buffer, token: string): Buffer {
   return patched
 }
 
+// Connecting can take a while, so the check runs again before the first byte.
+function passes(check: Check, socket: net.Socket): boolean {
+  try {
+    check()
+    return true
+  } catch (error) {
+    socket.destroy(error as Error)
+    return false
+  }
+}
+
 function request(
   host: string,
   port: number,
   line: string,
   timeoutMs: number,
+  check: Check,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host, port })
@@ -87,7 +99,9 @@ function request(
     socket.setTimeout(timeoutMs, () =>
       socket.destroy(new Error(`no answer from ${host}:${port}`)),
     )
-    socket.on("connect", () => socket.write(line + "\n"))
+    socket.on("connect", () => {
+      if (passes(check, socket)) socket.write(line + "\n")
+    })
     socket.on("data", (chunk) => chunks.push(chunk as Buffer))
     socket.on("error", reject)
     socket.on("close", () =>
@@ -101,6 +115,7 @@ function send(
   port: number,
   data: Buffer,
   timeoutMs: number,
+  check: Check,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host, port })
@@ -110,13 +125,14 @@ function send(
     socket.on("error", reject)
     // elfldr keeps the connection open while the payload runs: once the
     // whole file is sent, stop waiting and let go of the socket.
-    socket.on("connect", () =>
+    socket.on("connect", () => {
+      if (!passes(check, socket)) return
       socket.end(data, () => {
         socket.setTimeout(0)
         socket.destroy()
         resolve()
-      }),
-    )
+      })
+    })
   })
 }
 
@@ -159,6 +175,7 @@ export function createPs5Helper(options: HelperOptions) {
       helperPort,
       `${token} ${command}`,
       connectTimeoutMs,
+      check,
     )
     if (!text) throw new Error("the helper closed the connection")
     return JSON.parse(text) as HelperReply
@@ -168,8 +185,9 @@ export function createPs5Helper(options: HelperOptions) {
     check()
     debug("Sending the helper to %s:%d", host, loaderPort)
     try {
-      await send(host, loaderPort, elf, connectTimeoutMs)
+      await send(host, loaderPort, elf, connectTimeoutMs, check)
     } catch (error) {
+      check() // the PS5 went to rest mode: say that instead
       // eslint-disable-next-line preserve-caught-error -- its message is kept
       throw new Error(
         `the PS5's ELF loader (port ${loaderPort}) didn't take the helper: is the jailbreak loaded? (${error instanceof Error ? error.message : String(error)})`,

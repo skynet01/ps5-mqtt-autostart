@@ -153,6 +153,26 @@ describe("PS5 helper", () => {
     expect(ps5.commands).toEqual(["list"])
   })
 
+  it("sends nothing when the PS5 goes to rest mode while connecting", async () => {
+    const ps5 = await fakePs5(() => ({ ok: true }))
+    const helper = createPs5Helper({
+      elf: ELF,
+      token: TOKEN,
+      helperPort: ps5.helperPort,
+      loaderPort: ps5.loaderPort,
+    })
+    // Calls: before asking (refused), before connecting to the loader, then
+    // once connected to it.
+    let calls = 0
+    await expect(
+      helper.close("127.0.0.1", () => {
+        if (++calls > 2) throw new Error("not awake")
+      }),
+    ).rejects.toThrow(/^not awake$/)
+    expect(ps5.received.filter((data) => data.length)).toHaveLength(0)
+    expect(ps5.commands).toEqual([])
+  })
+
   it("refuses to send anything but a title id to open", async () => {
     const helper = createPs5Helper({ elf: ELF, token: TOKEN })
     await expect(helper.launch("127.0.0.1", "PPSA1; quit")).rejects.toThrow(

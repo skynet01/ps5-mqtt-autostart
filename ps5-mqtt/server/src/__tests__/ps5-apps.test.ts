@@ -131,55 +131,34 @@ describe("the Running app sensor", () => {
       return listReply(ASTRO)
     })
     await handle(ps5(), "refresh_apps")
-    expect(helper.list).toHaveBeenCalledTimes(2)
+    expect(helper.list).toHaveBeenCalledTimes(1)
     expect(shown()?.state).toBe("none")
   })
 })
 
 describe("a status check that changes while the helper answers", () => {
-  it("asks again instead of showing the older reply", async () => {
+  it("keeps the newer status and doesn't ask again", async () => {
     const { observe, handle, shown, helper } = setup()
     await observe(playing(ASTRO.title_id, ASTRO.name))
-    helper.list
-      .mockImplementationOnce(async () => {
-        await observe(playing(MUSIC.title_id, MUSIC.name))
-        return listReply(ASTRO)
-      })
-      .mockResolvedValue(listReply(MUSIC, [ASTRO]))
+    helper.list.mockImplementation(async () => {
+      await observe(playing(MUSIC.title_id, MUSIC.name))
+      return listReply(ASTRO)
+    })
     await handle(playing(ASTRO.title_id, ASTRO.name), "refresh_apps")
-    expect(helper.list).toHaveBeenCalledTimes(2)
-    expect(shown()).toMatchObject({ state: "Music", apps: [MUSIC, ASTRO] })
-  })
-
-  it("keeps the status check's app when it changes both times", async () => {
-    const { observe, handle, shown, helper } = setup()
-    await observe(playing(ASTRO.title_id, ASTRO.name))
-    helper.list
-      .mockImplementationOnce(async () => {
-        await observe(playing(MUSIC.title_id, MUSIC.name))
-        return listReply(ASTRO)
-      })
-      .mockImplementationOnce(async () => {
-        await observe(playing(ASTRO.title_id, ASTRO.name))
-        return listReply(MUSIC)
-      })
-    await handle(playing(ASTRO.title_id, ASTRO.name), "refresh_apps")
-    expect(helper.list).toHaveBeenCalledTimes(2)
-    expect(shown()?.state).toBe("ASTRO BOT")
+    expect(helper.list).toHaveBeenCalledTimes(1)
+    expect(shown()?.state).toBe("Music")
   })
 
   it("drops a reply from before rest mode, also when awake again", async () => {
     const { observe, handle, shown, helper } = setup()
     await observe(ps5())
-    helper.list
-      .mockImplementationOnce(async () => {
-        await observe(ps5({ status: "STANDBY" }))
-        await observe(ps5())
-        return listReply(ASTRO)
-      })
-      .mockResolvedValue(listReply(null))
+    helper.list.mockImplementation(async () => {
+      await observe(ps5({ status: "STANDBY" }))
+      await observe(ps5())
+      return listReply(ASTRO)
+    })
     await handle(ps5(), "refresh_apps")
-    expect(shown()?.state).toBe("none")
+    expect(shown()?.state).toBeNull()
   })
 })
 

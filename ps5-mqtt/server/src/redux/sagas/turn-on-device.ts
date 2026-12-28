@@ -66,8 +66,11 @@ function* turnOnDevice(action: ChangePowerModeAction) {
       updateHomeAssistant({
         ...action.payload.device,
         status: "AWAKE",
-        // From before rest mode; the next check reports the running app.
-        extras: {},
+        // After rest mode, wait for the next check to report the running app.
+        extras:
+          action.payload.device.status === "AWAKE"
+            ? action.payload.device.extras
+            : {},
         transitioning: false,
       }),
     )
