@@ -75,8 +75,13 @@ export function createPs5Apps({
 
   async function refresh(device: Device) {
     if (!helper) return
-    const check = () => checkAwake(device)
-    const changes = known.get(device.id)?.changes
+    let changes = known.get(device.id)?.changes
+    // Runs right before the request goes out, maybe after waiting for another
+    // command: only a change after that makes the reply out of date.
+    const check = () => {
+      checkAwake(device)
+      changes = known.get(device.id)?.changes
+    }
     const reply = await helper.list(device.address.address, check)
     if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
     // The status check saw a change meanwhile: the reply may be from before it.

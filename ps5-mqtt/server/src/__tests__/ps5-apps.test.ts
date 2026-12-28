@@ -149,6 +149,19 @@ describe("a status check that changes while the helper answers", () => {
     expect(shown()?.state).toBe("Music")
   })
 
+  it("shows a reply to a request that waited until after the change", async () => {
+    const { observe, handle, shown, helper } = setup()
+    await observe(playing(ASTRO.title_id, ASTRO.name))
+    helper.list.mockImplementation(async (_: string, check: () => void) => {
+      // Another command runs first; this request goes out after it.
+      await observe(playing(MUSIC.title_id, MUSIC.name))
+      check()
+      return listReply(MUSIC, [ASTRO])
+    })
+    await handle(playing(ASTRO.title_id, ASTRO.name), "refresh_apps")
+    expect(shown()?.apps).toEqual([MUSIC, ASTRO])
+  })
+
   it("drops a reply from before rest mode, also when awake again", async () => {
     const { observe, handle, shown, helper } = setup()
     await observe(ps5())

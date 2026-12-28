@@ -408,9 +408,6 @@ static int serve(int fd) {
   char line[128];
   out_t o = {0};
   int quit = 0;
-  /* A client that never reads its reply must not keep the helper running. */
-  struct timeval limit = {5, 0};
-  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
   if (read_line(fd, line, sizeof line) < 0) {
     close(fd);
     return 0;
@@ -432,8 +429,13 @@ static int serve(int fd) {
   static const char no_memory[] = "{\"ok\":false,\"error\":\"out of memory\"}\n";
   const char *reply = o.failed ? no_memory : o.buf;
   size_t len = o.failed ? sizeof no_memory - 1 : o.len;
+  /* A client that never reads its reply must not keep the helper running:
+   * five seconds for all of it. */
   time_t until = time(NULL) + 5;
-  for (size_t off = 0; off < len && time(NULL) <= until;) {
+  for (size_t off = 0; off < len;) {
+    struct timeval left = {until - time(NULL), 0};
+    if (left.tv_sec <= 0) break; /* 0 would mean no limit */
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &left, sizeof left);
     ssize_t w = write(fd, reply + off, len - off);
     if (w <= 0) break;
     off += (size_t)w;
