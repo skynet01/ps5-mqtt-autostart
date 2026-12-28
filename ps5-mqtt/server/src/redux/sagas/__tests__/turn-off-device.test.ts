@@ -67,6 +67,25 @@ describe("Turn Off Device saga", () => {
     ])
   })
 
+  test("puts it in rest mode with the Rest mode button even when Turn off is set", async () => {
+    const client = makeClient()
+    const powerOff = jest.fn<Promise<void>, [Device]>().mockResolvedValue()
+
+    await expectSaga(turnOffDevice, {
+      ...action("STANDBY"),
+      payload: { ...action("STANDBY").payload, restMode: true },
+    })
+      .provide([
+        [matchers.getContext(PLAYACTOR_CLIENT), client],
+        [matchers.getContext(SETTINGS), { turnOffFully: true }],
+        [matchers.getContext(POWER_OFF), powerOff],
+      ])
+      .run()
+
+    expect(powerOff).not.toHaveBeenCalled()
+    expect(client.standby).toHaveBeenCalledWith("192.168.0.10")
+  })
+
   test("swallows standby failures and does not report a state update", async () => {
     const client = makeClient({
       standby: jest.fn<Promise<void>, [string]>().mockRejectedValue("boom"),

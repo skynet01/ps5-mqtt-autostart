@@ -42,6 +42,8 @@ import {
   withReactorFeatures,
 } from "./minion-autostart"
 import { createErrorLogger } from "./util/error-logger"
+import { loadHelper } from "./ps5-helper"
+import { APP_COMMANDS, createPs5Apps } from "./ps5-apps"
 import { setupWebserver } from "./web-server"
 
 const debug = createDebugger("@ha:ps5")
@@ -228,9 +230,23 @@ export async function run() {
         accounts: {},
       },
     })
+    // Running app, Close game and Open app (jailbroken PS5s, see ./ps5-helper.ts).
+    const helperElf = process.env.PS5_MQTT_HELPER_ELF
+    const helper = appConfig.apps_helper ? loadHelper(helperElf) : undefined
+    if (appConfig.apps_helper && !helper)
+      logError(
+        `Running app, Close game and Open app are on, but the PS5 helper isn't in this add-on (${helperElf ?? "no PS5_MQTT_HELPER_ELF"})`,
+      )
+    const ps5Apps = createPs5Apps({
+      mqtt,
+      discoveryTopic: settings.discoveryTopic,
+      helper,
+      logError: (message) => logError(message),
+    })
     store.subscribe(() => {
       debugState(JSON.stringify(store.getState(), null, 2))
       autostart?.observe(getDeviceList(store.getState()))
+      ps5Apps.observe(getDeviceList(store.getState()))
     })
     sagaMiddleware.run(saga)
 
@@ -294,7 +310,7 @@ export async function run() {
       }
     }
 
-    mqtt.on("message", async (topic, payload) => {
+    mqtt.on("message", async (topic, payload, packet) => {
       debugMqtt("MQTT Message received", topic)
 
       if (topic === "ps5-mqtt/check_now") {
@@ -313,6 +329,23 @@ export async function run() {
         if (deviceProperty === "minion_autostart") return
         const devices = getDeviceRegistry(store.getState())
         const device = devices[deviceId]
+        if (
+          device !== undefined &&
+          APP_COMMANDS.includes(deviceProperty) &&
+          // A retained command would run again every time the add-on starts.
+          !packet?.retain
+        ) {
+          await ps5Apps.handle(device, deviceProperty, data)
+          return
+        }
+        if (
+          device !== undefined &&
+          deviceProperty === "rest_mode" &&
+          !packet?.retain
+        ) {
+          store.dispatch(setPowerMode(device, "STANDBY", true))
+          return
+        }
         if (
           device !== undefined &&
           deviceProperty === "power" &&

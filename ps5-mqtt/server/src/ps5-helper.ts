@@ -1,0 +1,305 @@
+// Running apps, Close game and Open app for jailbroken PS5s.
+//
+// PlayStation's own network protocols can wake a PS5 and put it in rest mode,
+// but can't list what runs on it, close a game or open an app by its title id.
+// For that the add-on sends a small payload (ps5-helper/ in this repository)
+// to the console's ELF loader (elfldr, port 9021) when it needs it. The payload
+// answers on HELPER_PORT, one command per connection, and exits after a minute
+// without commands. Each copy the add-on sends carries a random token written
+// into it, and refuses commands without that token.
+import { randomBytes } from "crypto"
+import * as fs from "fs"
+import * as net from "net"
+import createDebugger from "debug"
+
+import type { Playstation } from "./device"
+import { HaMqtt } from "./util/ha-mqtt"
+
+const debug = createDebugger("@ha:ps5:helper")
+
+export const HELPER_PORT = 9095
+export const LOADER_PORT = 9021
+export const TOKEN_MARKER = "@@PS5MQTT-HELPER-TOKEN@@"
+const TOKEN_LENGTH = 32
+const TITLE_ID = /^[A-Z]{4}\d{5}$/
+
+export interface HelperApp {
+  pid: number
+  app_id: number
+  title_id: string
+  name: string
+  kind: "app" | "system"
+  game: boolean
+}
+
+export interface HelperList {
+  ok: true
+  running: { title_id: string; name: string } | null
+  apps: HelperApp[]
+}
+
+export interface HelperReply {
+  ok: boolean
+  error?: string
+  [key: string]: unknown
+}
+
+export interface HelperOptions {
+  elf: Buffer
+  helperPort?: number
+  loaderPort?: number
+  token?: string
+  // How long to wait for a copy just sent to start listening.
+  startTimeoutMs?: number
+  connectTimeoutMs?: number
+}
+
+export function isTitleId(value: string): boolean {
+  return TITLE_ID.test(value)
+}
+
+// The ELF with the token written after its marker.
+export function patchToken(elf: Buffer, token: string): Buffer {
+  if (token.length !== TOKEN_LENGTH)
+    throw new Error(`the token must be ${TOKEN_LENGTH} characters`)
+  const marker = Buffer.from(TOKEN_MARKER, "latin1")
+  const at = elf.indexOf(marker)
+  if (at < 0 || elf.indexOf(marker, at + 1) >= 0)
+    throw new Error("the helper has no single token marker")
+  const patched = Buffer.from(elf)
+  patched.write(token, at + marker.length, "latin1")
+  return patched
+}
+
+function request(
+  host: string,
+  port: number,
+  line: string,
+  timeoutMs: number,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host, port })
+    const chunks: Buffer[] = []
+    socket.setTimeout(timeoutMs, () =>
+      socket.destroy(new Error(`no answer from ${host}:${port}`)),
+    )
+    socket.on("connect", () => socket.write(line + "\n"))
+    socket.on("data", (chunk) => chunks.push(chunk))
+    socket.on("error", reject)
+    socket.on("close", () =>
+      resolve(Buffer.concat(chunks).toString("utf8").trim()),
+    )
+  })
+}
+
+function send(
+  host: string,
+  port: number,
+  data: Buffer,
+  timeoutMs: number,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host, port })
+    socket.setTimeout(timeoutMs, () =>
+      socket.destroy(new Error(`${host}:${port} didn't take the helper`)),
+    )
+    socket.on("error", reject)
+    // elfldr keeps the connection open while the payload runs: once the
+    // whole file is sent, stop waiting and let go of the socket.
+    socket.on("connect", () =>
+      socket.end(data, () => {
+        socket.setTimeout(0)
+        socket.destroy()
+        resolve()
+      }),
+    )
+  })
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export function createPs5Helper(options: HelperOptions) {
+  const helperPort = options.helperPort ?? HELPER_PORT
+  const loaderPort = options.loaderPort ?? LOADER_PORT
+  const token = options.token ?? randomBytes(TOKEN_LENGTH / 2).toString("hex")
+  const elf = patchToken(options.elf, token)
+  const startTimeoutMs = options.startTimeoutMs ?? 8000
+  const connectTimeoutMs = options.connectTimeoutMs ?? 15000
+  // One command at a time per console.
+  const queues = new Map<string, Promise<unknown>>()
+
+  async function ask(host: string, command: string): Promise<HelperReply> {
+    const text = await request(
+      host,
+      helperPort,
+      `${token} ${command}`,
+      connectTimeoutMs,
+    )
+    if (!text) throw new Error("the helper closed the connection")
+    return JSON.parse(text) as HelperReply
+  }
+
+  async function start(host: string): Promise<void> {
+    debug("Sending the helper to %s:%d", host, loaderPort)
+    try {
+      await send(host, loaderPort, elf, connectTimeoutMs)
+    } catch (error) {
+      // eslint-disable-next-line preserve-caught-error -- its message is kept
+      throw new Error(
+        `the PS5's ELF loader (port ${loaderPort}) didn't take the helper: is the jailbreak loaded? (${error instanceof Error ? error.message : String(error)})`,
+      )
+    }
+    const until = Date.now() + startTimeoutMs
+    while (Date.now() < until) {
+      await sleep(250)
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const socket = net.createConnection({ host, port: helperPort })
+          socket.on("connect", () => {
+            socket.destroy()
+            resolve()
+          })
+          socket.on("error", reject)
+        })
+        return
+      } catch {
+        // not listening yet
+      }
+    }
+    throw new Error("the helper didn't start on the PS5")
+  }
+
+  async function runNow(host: string, command: string): Promise<HelperReply> {
+    try {
+      const reply = await ask(host, command)
+      // A copy from before the add-on restarted: it exits on a wrong token.
+      if (!reply.ok && reply.error === "wrong token") {
+        await sleep(500)
+        await start(host)
+        return await ask(host, command)
+      }
+      return reply
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== "ECONNREFUSED") throw error
+      await start(host)
+      return await ask(host, command)
+    }
+  }
+
+  function run(host: string, command: string): Promise<HelperReply> {
+    const previous = queues.get(host) ?? Promise.resolve()
+    const next = previous
+      .catch(() => undefined)
+      .then(() => runNow(host, command))
+    queues.set(host, next)
+    return next
+  }
+
+  return {
+    list: (host: string) => run(host, "list"),
+    close: (host: string) => run(host, "close"),
+    launch: (host: string, titleId: string) => {
+      if (!isTitleId(titleId))
+        return Promise.reject(new Error(`"${titleId}" isn't a title id`))
+      return run(host, `launch ${titleId}`)
+    },
+  }
+}
+
+export type Ps5Helper = ReturnType<typeof createPs5Helper>
+
+export function loadHelper(path: string | undefined): Ps5Helper | undefined {
+  if (!path || !fs.existsSync(path)) return undefined
+  return createPs5Helper({ elf: fs.readFileSync(path) })
+}
+
+// What the "running app" sensor shows.
+export interface AppsState {
+  state: string
+  title_id: string | null
+  apps: { title_id: string; name: string }[]
+  error?: string
+}
+
+export function appsState(list: HelperList): AppsState {
+  return {
+    state: list.running?.name || list.running?.title_id || "none",
+    title_id: list.running?.title_id ?? null,
+    apps: list.apps
+      .filter((app) => app.kind === "app")
+      .map(({ title_id, name }) => ({ title_id, name })),
+  }
+}
+
+export const appsTopic = (device: Playstation) => `ps5-mqtt/${device.id}/apps`
+
+// Home Assistant entities for one console.
+export function helperEntities(
+  discoveryTopic: string,
+  device: Playstation,
+): [string, object][] {
+  const availability = [
+    {
+      topic: `ps5-mqtt/${device.id}`,
+      value_template: "{{ value_json.device_status }}",
+    },
+  ]
+  const common = {
+    availability,
+    device: HaMqtt.getMqttDeviceConfig(device),
+  }
+  const id = device.id
+  return [
+    [
+      `${discoveryTopic}/sensor/${id}/running_app/config`,
+      {
+        ...common,
+        name: "running app",
+        unique_id: `${id}_running_app_ps5mqtt`,
+        state_topic: appsTopic(device),
+        value_template: "{{ value_json.state }}",
+        json_attributes_topic: appsTopic(device),
+        icon: "mdi:application",
+      },
+    ],
+    [
+      `${discoveryTopic}/button/${id}/close_game/config`,
+      {
+        ...common,
+        name: "close game",
+        unique_id: `${id}_close_game_ps5mqtt`,
+        command_topic: `ps5-mqtt/${id}/set/close_game`,
+        payload_press: "PRESS",
+        icon: "mdi:close-box-outline",
+      },
+    ],
+    [
+      `${discoveryTopic}/button/${id}/refresh_apps/config`,
+      {
+        ...common,
+        name: "refresh running app",
+        unique_id: `${id}_refresh_apps_ps5mqtt`,
+        command_topic: `ps5-mqtt/${id}/set/refresh_apps`,
+        payload_press: "PRESS",
+        icon: "mdi:refresh",
+        entity_category: "diagnostic",
+      },
+    ],
+    [
+      `${discoveryTopic}/text/${id}/open_app/config`,
+      {
+        ...common,
+        name: "open app",
+        unique_id: `${id}_open_app_ps5mqtt`,
+        command_topic: `ps5-mqtt/${id}/set/open_app`,
+        state_topic: appsTopic(device),
+        value_template: "{{ value_json.title_id or '' }}",
+        pattern: "^([A-Z]{4}[0-9]{5})?$",
+        min: 0,
+        max: 9,
+        icon: "mdi:play-box-outline",
+      },
+    ],
+  ]
+}

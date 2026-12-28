@@ -38,11 +38,13 @@ const addDevice = (device: Device): AddDeviceAction => ({
 const setPowerMode = (
   device,
   onState: SwitchStatus,
+  restMode?: boolean,
 ): ChangePowerModeAction => ({
   type: "CHANGE_POWER_MODE",
   payload: {
     device,
     mode: onState,
+    ...(restMode ? { restMode } : {}),
   },
 })
 

@@ -41,6 +41,10 @@ export interface AppConfig {
   // What turning the switch off does: "Rest mode" (default) or "Turn off".
   power_off?: string
 
+  // Running app, Close game and Open app through the PS5 helper payload
+  // (jailbroken consoles with an ELF loader on port 9021).
+  apps_helper?: boolean
+
   // non yml options
   credentialsStoragePath: string
   frontendPort: string
@@ -146,6 +150,8 @@ function getEnvConfig(): Partial<AppConfig> {
 
     INCLUDE_PS4_DEVICES,
 
+    APPS_HELPER,
+
     DEVICE_DISCOVERY_BROADCAST_ADDRESS,
 
     DEVICE_CHECK_INTERVAL,
@@ -186,6 +192,8 @@ function getEnvConfig(): Partial<AppConfig> {
     include_ps4_devices: Boolean(INCLUDE_PS4_DEVICES)
       ? JSON.parse(INCLUDE_PS4_DEVICES)
       : undefined,
+
+    apps_helper: APPS_HELPER ? JSON.parse(APPS_HELPER) : undefined,
 
     device_discovery_broadcast_address: DEVICE_DISCOVERY_BROADCAST_ADDRESS,
 
