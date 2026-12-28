@@ -8,8 +8,8 @@
  * anything for IDLE_SECONDS (and never runs longer than MAX_SECONDS). A
  * second copy finds the port taken and exits at once.
  *
- * Every command carries a token. The add-on writes a fresh random token into
- * TOKEN below each time it sends this file; a copy that was never given one
+ * Every command carries a token. The add-on makes a random token when it starts
+ * and writes it into TOKEN below in every copy it sends; a copy that was never given one
  * (still all zeros) refuses every command. A wrong token gets an error and
  * the helper exits, so a new copy with the right token can start.
  *
@@ -95,14 +95,19 @@ int sceSystemServiceLaunchApp(const char *title_id, char **argv,
 typedef struct {
   char *buf;
   size_t len, cap;
+  int failed; /* out of memory: part of the reply is missing */
 } out_t;
 
 static void out_raw(out_t *o, const char *s, size_t n) {
+  if (o->failed) return;
   if (o->len + n + 1 > o->cap) {
     size_t cap = o->cap ? o->cap * 2 : 4096;
     while (cap < o->len + n + 1) cap *= 2;
     char *b = realloc(o->buf, cap);
-    if (!b) return;
+    if (!b) {
+      o->failed = 1;
+      return;
+    }
     o->buf = b;
     o->cap = cap;
   }
@@ -283,6 +288,7 @@ static void cmd_list(out_t *o) {
   }
   out_str(o, ",\"apps\":[");
   if (apps.buf) out_str(o, apps.buf);
+  if (apps.failed) o->failed = 1;
   out_str(o, "]}");
   free(apps.buf);
 }
@@ -340,8 +346,14 @@ static void cmd_launch(out_t *o, const char *tid) {
   int big = sceSystemServiceGetAppIdOfRunningBigApp();
   if (big > 0) {
     char running[16] = "";
-    find_app((uint32_t)big, running);
-    if (strcmp(running, tid) != 0) {
+    if (find_app((uint32_t)big, running) < 0) {
+      if (sceSystemServiceGetAppIdOfRunningBigApp() == big) {
+        /* It could be the title asked for: don't close it on a guess. */
+        out_str(o, "{\"ok\":false,\"error\":\"could not tell which app is running\"}");
+        return;
+      }
+      /* It just closed by itself. */
+    } else if (strcmp(running, tid) != 0) {
       /* Another game is running: the PS5 opens one game at a time. */
       const char *how;
       if (close_big_app(o, big, running, &how)) return;
@@ -369,7 +381,8 @@ static int token_ok(const char *got) {
   return !unset && same && got[TOKEN_LEN] == ' ';
 }
 
-/* Read one line (up to cap-1 bytes) within a few seconds. */
+/* Read one line (up to cap-1 bytes) within a few seconds. -1 when it doesn't
+ * end in time: half a command is never run. */
 static int read_line(int fd, char *line, size_t cap) {
   size_t n = 0;
   time_t until = time(NULL) + 5;
@@ -387,8 +400,7 @@ static int read_line(int fd, char *line, size_t cap) {
     }
     n++;
   }
-  line[n] = 0;
-  return n ? (int)n : -1;
+  return -1;
 }
 
 /* 1 when the helper should exit after this connection. */
@@ -396,6 +408,9 @@ static int serve(int fd) {
   char line[128];
   out_t o = {0};
   int quit = 0;
+  /* A client that never reads its reply must not keep the helper running. */
+  struct timeval limit = {5, 0};
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
   if (read_line(fd, line, sizeof line) < 0) {
     close(fd);
     return 0;
@@ -414,8 +429,11 @@ static int serve(int fd) {
     } else out_str(&o, "{\"ok\":false,\"error\":\"unknown command\"}");
   }
   out_str(&o, "\n");
-  for (size_t off = 0; o.buf && off < o.len;) {
-    ssize_t w = write(fd, o.buf + off, o.len - off);
+  static const char no_memory[] = "{\"ok\":false,\"error\":\"out of memory\"}\n";
+  const char *reply = o.failed ? no_memory : o.buf;
+  size_t len = o.failed ? sizeof no_memory - 1 : o.len;
+  for (size_t off = 0; off < len;) {
+    ssize_t w = write(fd, reply + off, len - off);
     if (w <= 0) break;
     off += (size_t)w;
   }

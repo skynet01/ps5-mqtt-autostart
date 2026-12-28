@@ -68,7 +68,7 @@ function* registerDevice({ payload: device }: RegisterDeviceAction) {
     publishRetained,
     mqtt,
     `${discoveryTopic}/button/${device.id}/rest_mode/config`,
-    turnOffFully
+    turnOffFully && device.type === "PS5"
       ? JSON.stringify({
           availability: [
             {

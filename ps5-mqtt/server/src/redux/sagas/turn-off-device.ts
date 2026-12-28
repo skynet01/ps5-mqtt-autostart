@@ -48,6 +48,7 @@ function* turnOffDevice(action: ChangePowerModeAction) {
         ...action.payload.device,
         status: "STANDBY",
         activity: undefined, // also clear the activity when a device turns off
+        extras: {}, // and the running app the last check reported
         transitioning: false,
       }),
     )

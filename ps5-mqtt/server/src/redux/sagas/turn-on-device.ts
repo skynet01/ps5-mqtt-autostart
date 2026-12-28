@@ -2,6 +2,7 @@ import lodash from "lodash"
 import { call, delay, getContext, put } from "redux-saga/effects"
 import {
   WakeUnconfirmedError,
+  type DeviceCheck,
   type PlayactorClient,
 } from "../../playactor/client"
 import { PLAYACTOR_CLIENT } from "../../services"
@@ -18,7 +19,7 @@ function* confirmAwake(playactor: PlayactorClient, device: Device) {
   for (let attempt = 0; attempt < WAKE_CONFIRM_ATTEMPTS; attempt++) {
     yield delay(WAKE_CONFIRM_DELAY_MS)
     try {
-      const checked: Device = yield call(
+      const checked: DeviceCheck = yield call(
         [playactor, playactor.check],
         device.address.address,
       )
@@ -28,6 +29,7 @@ function* confirmAwake(playactor: PlayactorClient, device: Device) {
           updateHomeAssistant({
             ...device,
             status: "AWAKE",
+            extras: checked.extras,
             transitioning: false,
           }),
         )
@@ -64,6 +66,8 @@ function* turnOnDevice(action: ChangePowerModeAction) {
       updateHomeAssistant({
         ...action.payload.device,
         status: "AWAKE",
+        // From before rest mode; the next check reports the running app.
+        extras: {},
         transitioning: false,
       }),
     )

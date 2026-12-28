@@ -26,8 +26,10 @@ describe("Turn Off Device saga", () => {
 
   test("puts the device into standby and clears activity on success", async () => {
     const client = makeClient()
+    const standby = action("STANDBY")
+    standby.payload.device.extras = { "running-app-titleid": "PPSA21567" }
 
-    const { effects } = await expectSaga(turnOffDevice, action("STANDBY"))
+    const { effects } = await expectSaga(turnOffDevice, standby)
       .provide([[matchers.getContext(PLAYACTOR_CLIENT), client]])
       .run()
 
@@ -43,6 +45,7 @@ describe("Turn Off Device saga", () => {
       status: "STANDBY",
       activity: undefined,
     })
+    expect((update?.payload as Device).extras).toEqual({})
   })
 
   test("shuts the console down instead when Turn off is set", async () => {

@@ -339,7 +339,7 @@ export async function run() {
           return
         }
         if (
-          device !== undefined &&
+          device?.type === "PS5" &&
           deviceProperty === "rest_mode" &&
           !packet?.retain
         ) {

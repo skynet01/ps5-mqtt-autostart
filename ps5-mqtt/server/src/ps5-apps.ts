@@ -43,6 +43,9 @@ const UNKNOWN: AppsState = { state: null, title_id: null, apps: [] }
 const sameApp = (a: AppsState | undefined, b: AppsState | undefined) =>
   a?.title_id && b?.title_id ? a.title_id === b.title_id : a?.state === b?.state
 
+const sameReport = (a: AppsState | undefined, b: AppsState | undefined) =>
+  a?.title_id === b?.title_id && a?.state === b?.state
+
 export function createPs5Apps({
   mqtt,
   discoveryTopic,
@@ -54,6 +57,8 @@ export function createPs5Apps({
     power: Power
     reported?: AppsState
     shown?: AppsState
+    // Counts the changes above: a helper reply from before one is out of date.
+    changes: number
   }
   const known = new Map<string, Seen>()
 
@@ -63,15 +68,26 @@ export function createPs5Apps({
     publishRetained(mqtt, appsTopic(device), JSON.stringify(state))
   }
 
+  function checkAwake(device: Device) {
+    if ((known.get(device.id)?.power ?? powerOf(device)) !== "on")
+      throw new Error("skipped, the PS5 isn't awake")
+  }
+
   async function refresh(device: Device) {
     if (!helper) return
-    const reply = await helper.list(device.address.address)
-    if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
-    const state = appsState(reply as unknown as HelperList)
-    // It went to rest mode while the helper answered.
-    if (known.get(device.id)?.power === "off") return
-    debug("%s runs %s", device.name, state.state)
-    publish(device, state)
+    const check = () => checkAwake(device)
+    // Ask again, once, if the status check saw a change meanwhile: the reply
+    // may be from before it. After that the status check's word stands.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const changes = known.get(device.id)?.changes
+      const reply = await helper.list(device.address.address, check)
+      if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
+      if (known.get(device.id)?.changes !== changes) continue
+      const state = appsState(reply as unknown as HelperList)
+      debug("%s runs %s", device.name, state.state)
+      publish(device, state)
+      return
+    }
   }
 
   // Called with every device list the store produces.
@@ -85,7 +101,14 @@ export function createPs5Apps({
       }
       const power = powerOf(device)
       const reported = power === "on" ? reportedApp(device) : undefined
-      known.set(device.id, { power, reported, shown: before?.shown })
+      const changed =
+        power !== before?.power || !sameReport(reported, before.reported)
+      known.set(device.id, {
+        power,
+        reported,
+        shown: before?.shown,
+        changes: (before?.changes ?? 0) + (changed ? 1 : 0),
+      })
       if (helper) showRunning(device, before, power, reported)
     }
   }
@@ -104,10 +127,23 @@ export function createPs5Apps({
       publish(device, power === "off" ? NOTHING : (reported ?? UNKNOWN))
       return
     }
-    if (sameApp(reported, before.reported)) return
+    if (sameReport(reported, before.reported)) return
     if (reported) {
-      // The helper's reply also lists the other apps: keep it for the same app.
-      if (!sameApp(reported, before.shown)) publish(device, reported)
+      const { shown } = before
+      if (!shown || !sameApp(reported, shown)) publish(device, reported)
+      // The same app, now with the name or title id that was missing.
+      else if (
+        (!shown.title_id && reported.title_id) ||
+        (shown.state === shown.title_id && reported.state !== shown.state)
+      )
+        publish(device, {
+          ...reported,
+          // The helper's reply also lists the other apps: keep those.
+          apps: [
+            ...reported.apps,
+            ...shown.apps.filter((app) => app.title_id !== reported.title_id),
+          ],
+        })
     } else if (sameApp(before.reported, before.shown)) {
       // Closed, or only in the background: the status reply doesn't say.
       publish(device, UNKNOWN)
@@ -119,20 +155,18 @@ export function createPs5Apps({
     const host = device.address.address
     const failed = (message: string) =>
       logError(`PS5 helper on ${device.name} (${command}): ${message}`)
-    if (powerOf(device) !== "on") {
-      failed("skipped, the PS5 isn't awake")
-      return
-    }
+    const check = () => checkAwake(device)
     try {
+      check()
       if (command === "close_game") {
-        const reply = await helper.close(host)
+        const reply = await helper.close(host, check)
         if (reply.ok)
           debug("Closed %s on %s", reply.closed ?? "nothing", device.name)
         else failed(reply.error ?? "closing failed")
       } else if (command === "open_app") {
         const titleId = data.trim().toUpperCase()
         if (!titleId) return
-        const reply = await helper.launch(host, titleId)
+        const reply = await helper.launch(host, titleId, check)
         if (reply.ok) debug("Opened %s on %s", titleId, device.name)
         else failed(reply.error ?? "opening failed")
       }

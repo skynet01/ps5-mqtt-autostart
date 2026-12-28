@@ -125,16 +125,106 @@ describe("the Running app sensor", () => {
   it("drops an answer that arrives after the PS5 went to rest mode", async () => {
     const { observe, handle, shown, helper } = setup()
     await observe(ps5())
-    helper.list.mockImplementation(async () => {
+    helper.list.mockImplementation(async (_: string, check: () => void) => {
+      check()
       await observe(ps5({ status: "STANDBY" }))
       return listReply(ASTRO)
     })
+    await handle(ps5(), "refresh_apps")
+    expect(helper.list).toHaveBeenCalledTimes(2)
+    expect(shown()?.state).toBe("none")
+  })
+})
+
+describe("a status check that changes while the helper answers", () => {
+  it("asks again instead of showing the older reply", async () => {
+    const { observe, handle, shown, helper } = setup()
+    await observe(playing(ASTRO.title_id, ASTRO.name))
+    helper.list
+      .mockImplementationOnce(async () => {
+        await observe(playing(MUSIC.title_id, MUSIC.name))
+        return listReply(ASTRO)
+      })
+      .mockResolvedValue(listReply(MUSIC, [ASTRO]))
+    await handle(playing(ASTRO.title_id, ASTRO.name), "refresh_apps")
+    expect(helper.list).toHaveBeenCalledTimes(2)
+    expect(shown()).toMatchObject({ state: "Music", apps: [MUSIC, ASTRO] })
+  })
+
+  it("keeps the status check's app when it changes both times", async () => {
+    const { observe, handle, shown, helper } = setup()
+    await observe(playing(ASTRO.title_id, ASTRO.name))
+    helper.list
+      .mockImplementationOnce(async () => {
+        await observe(playing(MUSIC.title_id, MUSIC.name))
+        return listReply(ASTRO)
+      })
+      .mockImplementationOnce(async () => {
+        await observe(playing(ASTRO.title_id, ASTRO.name))
+        return listReply(MUSIC)
+      })
+    await handle(playing(ASTRO.title_id, ASTRO.name), "refresh_apps")
+    expect(helper.list).toHaveBeenCalledTimes(2)
+    expect(shown()?.state).toBe("ASTRO BOT")
+  })
+
+  it("drops a reply from before rest mode, also when awake again", async () => {
+    const { observe, handle, shown, helper } = setup()
+    await observe(ps5())
+    helper.list
+      .mockImplementationOnce(async () => {
+        await observe(ps5({ status: "STANDBY" }))
+        await observe(ps5())
+        return listReply(ASTRO)
+      })
+      .mockResolvedValue(listReply(null))
     await handle(ps5(), "refresh_apps")
     expect(shown()?.state).toBe("none")
   })
 })
 
+describe("a name or title id that arrives later", () => {
+  it("adds the name", async () => {
+    const { observe, shown } = setup()
+    await observe(ps5({ extras: { "running-app-titleid": "PPSA21567" } }))
+    expect(shown()?.state).toBe("PPSA21567")
+    await observe(playing(ASTRO.title_id, ASTRO.name))
+    expect(shown()).toEqual({
+      state: "ASTRO BOT",
+      title_id: "PPSA21567",
+      apps: [ASTRO],
+    })
+  })
+
+  it("adds the title id", async () => {
+    const { observe, shown } = setup()
+    await observe(ps5({ extras: { "running-app-name": "ASTRO BOT" } }))
+    expect(shown()?.title_id).toBeNull()
+    await observe(playing(ASTRO.title_id, ASTRO.name))
+    expect(shown()?.title_id).toBe("PPSA21567")
+  })
+})
+
 describe("helper commands", () => {
+  it("passes a check that stops a queued command after rest mode", async () => {
+    const { observe, handle, helper, logError } = setup()
+    await observe(ps5())
+    helper.close.mockImplementation(async (_: string, check: () => void) => {
+      check()
+      await observe(ps5({ status: "STANDBY" }))
+      expect(check).toThrow("isn't awake")
+      return { ok: true }
+    })
+    helper.list.mockImplementation((_: string, check: () => void) => {
+      check()
+      return Promise.resolve(listReply(null))
+    })
+    await handle(ps5(), "close_game")
+    expect(logError).toHaveBeenCalledWith(
+      expect.stringContaining("isn't awake"),
+    )
+  })
+
   it.each([
     ["in rest mode", ps5({ status: "STANDBY" })],
     ["unreachable", ps5({ status: "UNKNOWN", available: false })],

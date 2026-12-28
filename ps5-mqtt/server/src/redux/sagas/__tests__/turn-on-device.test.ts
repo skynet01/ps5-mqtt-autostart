@@ -43,6 +43,18 @@ describe("Turn On Device saga", () => {
     expect(update?.payload).toMatchObject({ status: "AWAKE" })
   })
 
+  test("forgets the app that ran before rest mode", async () => {
+    const wake = action("AWAKE")
+    wake.payload.device.extras = { "running-app-titleid": "PPSA21567" }
+
+    const { effects } = await expectSaga(turnOnDevice, wake)
+      .provide([[matchers.getContext(PLAYACTOR_CLIENT), makeClient()]])
+      .run()
+
+    const update = putActions(effects.put)[1]
+    expect((update.payload as Device).extras).toEqual({})
+  })
+
   test("swallows wake failures and does not report a state update", async () => {
     const client = makeClient({
       wake: jest.fn<Promise<void>, [string]>().mockRejectedValue("boom"),
@@ -72,7 +84,12 @@ describe("Turn On Device saga", () => {
         check: jest
           .fn<Promise<Device>, [string]>()
           .mockResolvedValueOnce(makeDevice({ status: "STANDBY" }))
-          .mockResolvedValueOnce(makeDevice({ status: "AWAKE" })),
+          .mockResolvedValueOnce(
+            makeDevice({
+              status: "AWAKE",
+              extras: { "running-app-titleid": "PPSA01411" },
+            }),
+          ),
       })
 
       const { effects } = await expectSaga(turnOnDevice, action("AWAKE"))
@@ -85,7 +102,10 @@ describe("Turn On Device saga", () => {
         "TRANSITIONING",
         "UPDATE_HOME_ASSISTANT",
       ])
-      expect(dispatched[1].payload).toMatchObject({ status: "AWAKE" })
+      expect(dispatched[1].payload).toMatchObject({
+        status: "AWAKE",
+        extras: { "running-app-titleid": "PPSA01411" },
+      })
     })
 
     test("never reports AWAKE when the console stays asleep", async () => {

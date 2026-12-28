@@ -123,6 +123,36 @@ describe("PS5 helper", () => {
     expect(ps5.commands).toEqual(["list", "close", "launch PPSA01411"])
   })
 
+  it("checks again before each queued command and before sending the helper", async () => {
+    const ps5 = await fakePs5(() => ({ ok: true, running: null, apps: [] }))
+    const helper = createPs5Helper({
+      elf: ELF,
+      token: TOKEN,
+      helperPort: ps5.helperPort,
+      loaderPort: ps5.loaderPort,
+    })
+    let awake = true
+    const check = () => {
+      if (!awake) throw new Error("not awake")
+    }
+    // Refused while asking: the helper isn't sent to a console gone to rest.
+    let calls = 0
+    await expect(
+      helper.list("127.0.0.1", () => {
+        if (++calls > 1) throw new Error("not awake")
+      }),
+    ).rejects.toThrow("not awake")
+    expect(ps5.received).toHaveLength(0)
+
+    const first = helper.list("127.0.0.1", check).then(() => {
+      awake = false
+    })
+    const queued = helper.close("127.0.0.1", check)
+    await first
+    await expect(queued).rejects.toThrow("not awake")
+    expect(ps5.commands).toEqual(["list"])
+  })
+
   it("refuses to send anything but a title id to open", async () => {
     const helper = createPs5Helper({ elf: ELF, token: TOKEN })
     await expect(helper.launch("127.0.0.1", "PPSA1; quit")).rejects.toThrow(

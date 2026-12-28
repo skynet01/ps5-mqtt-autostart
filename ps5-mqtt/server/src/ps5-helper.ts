@@ -5,8 +5,8 @@
 // For that the add-on sends a small payload (ps5-helper/ in this repository)
 // to the console's ELF loader (elfldr, port 9021) when it needs it. The payload
 // answers on HELPER_PORT, one command per connection, and exits after a minute
-// without commands. Each copy the add-on sends carries a random token written
-// into it, and refuses commands without that token.
+// without commands. Each copy the add-on sends carries a random token, made when
+// the add-on starts, and refuses commands without that token.
 import { randomBytes } from "crypto"
 import * as fs from "fs"
 import * as net from "net"
@@ -53,6 +53,10 @@ export interface HelperOptions {
   startTimeoutMs?: number
   connectTimeoutMs?: number
 }
+
+// Called right before anything is sent to the console, so also after waiting
+// for another command. Throws to stop the command.
+export type Check = () => void
 
 export function isTitleId(value: string): boolean {
   return TITLE_ID.test(value)
@@ -116,6 +120,22 @@ function send(
   })
 }
 
+// Whether something listens there, within timeoutMs.
+function listens(host: string, port: number, timeoutMs: number) {
+  return new Promise<boolean>((resolve) => {
+    const socket = net.createConnection({ host, port })
+    const finish = (open: boolean) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolve(open)
+    }
+    // Not socket.setTimeout: it doesn't bound a name lookup.
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    socket.once("connect", () => finish(true))
+    socket.once("error", () => finish(false))
+  })
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function createPs5Helper(options: HelperOptions) {
@@ -128,7 +148,12 @@ export function createPs5Helper(options: HelperOptions) {
   // One command at a time per console.
   const queues = new Map<string, Promise<unknown>>()
 
-  async function ask(host: string, command: string): Promise<HelperReply> {
+  async function ask(
+    host: string,
+    command: string,
+    check: Check,
+  ): Promise<HelperReply> {
+    check()
     const text = await request(
       host,
       helperPort,
@@ -139,7 +164,8 @@ export function createPs5Helper(options: HelperOptions) {
     return JSON.parse(text) as HelperReply
   }
 
-  async function start(host: string): Promise<void> {
+  async function start(host: string, check: Check): Promise<void> {
+    check()
     debug("Sending the helper to %s:%d", host, loaderPort)
     try {
       await send(host, loaderPort, elf, connectTimeoutMs)
@@ -152,57 +178,54 @@ export function createPs5Helper(options: HelperOptions) {
     const until = Date.now() + startTimeoutMs
     while (Date.now() < until) {
       await sleep(250)
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const socket = net.createConnection({ host, port: helperPort })
-          socket.on("connect", () => {
-            socket.destroy()
-            resolve()
-          })
-          socket.on("error", reject)
-        })
-        return
-      } catch {
-        // not listening yet
-      }
+      const left = until - Date.now()
+      if (left > 0 && (await listens(host, helperPort, left))) return
     }
     throw new Error("the helper didn't start on the PS5")
   }
 
-  async function runNow(host: string, command: string): Promise<HelperReply> {
+  async function runNow(
+    host: string,
+    command: string,
+    check: Check,
+  ): Promise<HelperReply> {
     try {
-      const reply = await ask(host, command)
+      const reply = await ask(host, command, check)
       // A copy from before the add-on restarted: it exits on a wrong token.
       if (!reply.ok && reply.error === "wrong token") {
         await sleep(500)
-        await start(host)
-        return await ask(host, command)
+        await start(host, check)
+        return await ask(host, command, check)
       }
       return reply
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code !== "ECONNREFUSED") throw error
-      await start(host)
-      return await ask(host, command)
+      await start(host, check)
+      return await ask(host, command, check)
     }
   }
 
-  function run(host: string, command: string): Promise<HelperReply> {
+  function run(
+    host: string,
+    command: string,
+    check: Check = () => undefined,
+  ): Promise<HelperReply> {
     const previous = queues.get(host) ?? Promise.resolve()
     const next = previous
       .catch(() => undefined)
-      .then(() => runNow(host, command))
+      .then(() => runNow(host, command, check))
     queues.set(host, next)
     return next
   }
 
   return {
-    list: (host: string) => run(host, "list"),
-    close: (host: string) => run(host, "close"),
-    launch: (host: string, titleId: string) => {
+    list: (host: string, check?: Check) => run(host, "list", check),
+    close: (host: string, check?: Check) => run(host, "close", check),
+    launch: (host: string, titleId: string, check?: Check) => {
       if (!isTitleId(titleId))
         return Promise.reject(new Error(`"${titleId}" isn't a title id`))
-      return run(host, `launch ${titleId}`)
+      return run(host, `launch ${titleId}`, check)
     },
   }
 }

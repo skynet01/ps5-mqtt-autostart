@@ -6,7 +6,7 @@ opening an app by its title id. The add-on sends it to the console's ELF
 loader (port 9021) when a Running app, Close game or Open app entity is used
 (`apps_helper: true`). It listens on port 9095, answers one request per
 connection, and exits a minute after the last one. Each copy carries a
-random token the add-on writes into it after `@@PS5MQTT-HELPER-TOKEN@@`, and
+random token, made when the add-on starts and written into it after `@@PS5MQTT-HELPER-TOKEN@@`, and
 refuses requests without that token; a copy that was never given one refuses
 everything.
 
