@@ -84,7 +84,7 @@ function request(
       socket.destroy(new Error(`no answer from ${host}:${port}`)),
     )
     socket.on("connect", () => socket.write(line + "\n"))
-    socket.on("data", (chunk) => chunks.push(chunk))
+    socket.on("data", (chunk) => chunks.push(chunk as Buffer))
     socket.on("error", reject)
     socket.on("close", () =>
       resolve(Buffer.concat(chunks).toString("utf8").trim()),
@@ -216,7 +216,8 @@ export function loadHelper(path: string | undefined): Ps5Helper | undefined {
 
 // What the "running app" sensor shows.
 export interface AppsState {
-  state: string
+  // null: not known, which Home Assistant shows as "unknown".
+  state: string | null
   title_id: string | null
   apps: { title_id: string; name: string }[]
   error?: string
@@ -229,6 +230,20 @@ export function appsState(list: HelperList): AppsState {
     apps: list.apps
       .filter((app) => app.kind === "app")
       .map(({ title_id, name }) => ({ title_id, name })),
+  }
+}
+
+// The running app from the console's own status reply, which some firmware
+// includes. undefined when it names none: that isn't proof nothing runs.
+export function reportedApp(device: Playstation): AppsState | undefined {
+  const id = device.extras?.["running-app-titleid"]?.trim() ?? ""
+  const titleId = /^[A-Z]{4}\d{5}/.exec(id)?.[0] ?? null
+  const name = device.extras?.["running-app-name"]?.trim() || titleId
+  if (!name) return undefined
+  return {
+    state: name,
+    title_id: titleId,
+    apps: titleId ? [{ title_id: titleId, name }] : [],
   }
 }
 

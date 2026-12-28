@@ -19,7 +19,13 @@ sh ps5-helper/build.sh
 It uses the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk) v0.50
 and Debian's clang 18, and writes `add-ons/ps5-mqtt/ps5-mqtt-helper.elf`,
 which the add-on's image includes. The build is reproducible; the PS5 helper
-workflow checks that the committed file matches its source.
+workflow fails if the committed file doesn't match its source.
+
+`json_text.h` decodes the names in `param.json`. Its test runs anywhere:
+
+```sh
+cc -Wall -Wextra -Werror -o /tmp/t ps5-helper/test_json_text.c && /tmp/t
+```
 
 Protocol, one line in and one JSON line out:
 
@@ -28,6 +34,7 @@ Protocol, one line in and one JSON line out:
 <token> close           {"ok":true,"closed":"PPSA01411","how":"system"}
 <token> launch PPSA01411  {"ok":true,"launched":"PPSA01411","app_id":40970}
 <token> quit            {"ok":true}
+                        {"ok":false,"error":"PPSA01411 is still open after 5 seconds"}
 ```
 
 Tested on firmware 9.60 with elfldr and kstuff-ng. The approach follows the

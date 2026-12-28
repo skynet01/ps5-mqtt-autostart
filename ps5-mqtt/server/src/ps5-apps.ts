@@ -8,6 +8,7 @@ import {
   appsState,
   appsTopic,
   helperEntities,
+  reportedApp,
   type AppsState,
   type HelperList,
   type Ps5Helper,
@@ -26,24 +27,51 @@ export interface Ps5AppsOptions {
   logError: (message: string) => void
 }
 
+// "gone": the console doesn't answer, so its entities are unavailable.
+type Power = "on" | "off" | "gone"
+
+const powerOf = (device: Device): Power =>
+  device.status === "STANDBY"
+    ? "off"
+    : device.status === "AWAKE" && device.available !== false
+      ? "on"
+      : "gone"
+
+const NOTHING: AppsState = { state: "none", title_id: null, apps: [] }
+const UNKNOWN: AppsState = { state: null, title_id: null, apps: [] }
+
+const sameApp = (a: AppsState | undefined, b: AppsState | undefined) =>
+  a?.title_id && b?.title_id ? a.title_id === b.title_id : a?.state === b?.state
+
 export function createPs5Apps({
   mqtt,
   discoveryTopic,
   helper,
   logError,
 }: Ps5AppsOptions) {
-  const known = new Map<string, Device["status"]>()
+  // What each console's last update said, and what its sensor shows.
+  interface Seen {
+    power: Power
+    reported?: AppsState
+    shown?: AppsState
+  }
+  const known = new Map<string, Seen>()
 
-  const publish = (device: Device, state: AppsState) =>
+  const publish = (device: Device, state: AppsState) => {
+    const seen = known.get(device.id)
+    if (seen) seen.shown = state
     publishRetained(mqtt, appsTopic(device), JSON.stringify(state))
+  }
 
   async function refresh(device: Device) {
     if (!helper) return
     const reply = await helper.list(device.address.address)
     if (!reply.ok) throw new Error(reply.error ?? "the helper failed")
     const state = appsState(reply as unknown as HelperList)
+    // It went to rest mode while the helper answered.
+    if (known.get(device.id)?.power === "off") return
     debug("%s runs %s", device.name, state.state)
-    await publish(device, state)
+    publish(device, state)
   }
 
   // Called with every device list the store produces.
@@ -53,38 +81,65 @@ export function createPs5Apps({
       const before = known.get(device.id)
       if (before === undefined) {
         for (const [topic, config] of helperEntities(discoveryTopic, device))
-          void publishRetained(
-            mqtt,
-            topic,
-            helper ? JSON.stringify(config) : "",
-          )
+          publishRetained(mqtt, topic, helper ? JSON.stringify(config) : "")
       }
-      known.set(device.id, device.status)
-      // Nothing runs on a console in rest mode.
-      if (helper && device.status === "STANDBY" && before !== "STANDBY")
-        void publish(device, { state: "none", title_id: null, apps: [] })
+      const power = powerOf(device)
+      const reported = power === "on" ? reportedApp(device) : undefined
+      known.set(device.id, { power, reported, shown: before?.shown })
+      if (helper) showRunning(device, before, power, reported)
+    }
+  }
+
+  // Keeps the sensor right between helper commands, from the status checks
+  // the add-on makes anyway: nothing more is sent to the console.
+  function showRunning(
+    device: Device,
+    before: Seen | undefined,
+    power: Power,
+    reported: AppsState | undefined,
+  ) {
+    if (power !== before?.power) {
+      // Nothing runs in rest mode. After waking, or when the console is back
+      // or the add-on has just started, what ran before says nothing.
+      publish(device, power === "off" ? NOTHING : (reported ?? UNKNOWN))
+      return
+    }
+    if (sameApp(reported, before.reported)) return
+    if (reported) {
+      // The helper's reply also lists the other apps: keep it for the same app.
+      if (!sameApp(reported, before.shown)) publish(device, reported)
+    } else if (sameApp(before.reported, before.shown)) {
+      // Closed, or only in the background: the status reply doesn't say.
+      publish(device, UNKNOWN)
     }
   }
 
   async function handle(device: Device, command: string, data: string) {
     if (!helper || device.type !== "PS5") return
     const host = device.address.address
+    const failed = (message: string) =>
+      logError(`PS5 helper on ${device.name} (${command}): ${message}`)
+    if (powerOf(device) !== "on") {
+      failed("skipped, the PS5 isn't awake")
+      return
+    }
     try {
       if (command === "close_game") {
         const reply = await helper.close(host)
-        if (!reply.ok) throw new Error(reply.error ?? "closing failed")
-        debug("Closed %s on %s", reply.closed ?? "nothing", device.name)
+        if (reply.ok)
+          debug("Closed %s on %s", reply.closed ?? "nothing", device.name)
+        else failed(reply.error ?? "closing failed")
       } else if (command === "open_app") {
         const titleId = data.trim().toUpperCase()
         if (!titleId) return
         const reply = await helper.launch(host, titleId)
-        if (!reply.ok) throw new Error(reply.error ?? "opening failed")
-        debug("Opened %s on %s", titleId, device.name)
+        if (reply.ok) debug("Opened %s on %s", titleId, device.name)
+        else failed(reply.error ?? "opening failed")
       }
+      // After a refusal too: the game before may be closed by now.
       await refresh(device)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      logError(`PS5 helper on ${device.name} (${command}): ${message}`)
+      failed(error instanceof Error ? error.message : String(error))
     }
   }
 

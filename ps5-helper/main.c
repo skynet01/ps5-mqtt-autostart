@@ -50,6 +50,8 @@
 
 #include <ps5/kernel.h>
 
+#include "json_text.h"
+
 #define HELPER_PORT 9095
 #define IDLE_SECONDS 60
 #define MAX_SECONDS 600
@@ -184,15 +186,7 @@ static void title_name(const char *tid, char *name, size_t cap) {
     if (!k) k = strstr(buf, "\"titleName\"");
     if (k) {
       const char *q = strchr(k + 11, '"');
-      if (q) {
-        q++;
-        size_t i = 0;
-        while (*q && *q != '"' && i + 1 < cap) {
-          if (*q == '\\' && q[1]) q++;
-          name[i++] = *q++;
-        }
-        name[i] = 0;
-      }
+      if (q) json_text(q + 1, name, cap);
     }
     free(buf);
     if (name[0]) return;
@@ -293,6 +287,31 @@ static void cmd_list(out_t *o) {
   free(apps.buf);
 }
 
+/* Closes the running game and waits until it is gone. Returns 0 once it is;
+ * otherwise writes the error reply. tid gets its title id, how the way it was
+ * closed. */
+static int close_big_app(out_t *o, int big, char *tid, const char **how) {
+  pid_t pid = find_app((uint32_t)big, tid);
+  int err = sceSystemServiceKillApp(big, -1, 0, 0);
+  *how = "system";
+  if (err && pid > 1) {
+    /* The system refused: end the process instead. */
+    *how = "kill";
+    err = kill(pid, SIGKILL) ? errno : 0;
+  }
+  if (err) {
+    out_fmt(o, "{\"ok\":false,\"error\":\"could not close %s: 0x%x\"}", tid, (unsigned)err);
+    return -1;
+  }
+  for (int i = 0; i < 50; i++) {
+    if (sceSystemServiceGetAppIdOfRunningBigApp() != big) return 0;
+    usleep(100000);
+  }
+  if (sceSystemServiceGetAppIdOfRunningBigApp() != big) return 0;
+  out_fmt(o, "{\"ok\":false,\"error\":\"%s is still open after 5 seconds\"}", tid);
+  return -1;
+}
+
 static void cmd_close(out_t *o) {
   int big = sceSystemServiceGetAppIdOfRunningBigApp();
   if (big <= 0) {
@@ -300,22 +319,9 @@ static void cmd_close(out_t *o) {
     return;
   }
   char tid[16] = "";
-  pid_t pid = find_app((uint32_t)big, tid);
-  int err = sceSystemServiceKillApp(big, -1, 0, 0);
-  int how = 0;
-  if (err && pid > 1) {
-    /* The system refused: end the process instead. */
-    how = 1;
-    err = kill(pid, SIGKILL) ? errno : 0;
-  }
-  if (err) {
-    out_fmt(o, "{\"ok\":false,\"error\":\"could not close %s: 0x%x\"}", tid, (unsigned)err);
-    return;
-  }
-  for (int i = 0; i < 50 && sceSystemServiceGetAppIdOfRunningBigApp() == big; i++)
-    usleep(100000);
-  out_fmt(o, "{\"ok\":true,\"closed\":\"%s\",\"how\":\"%s\"}", tid,
-          how ? "kill" : "system");
+  const char *how;
+  if (close_big_app(o, big, tid, &how)) return;
+  out_fmt(o, "{\"ok\":true,\"closed\":\"%s\",\"how\":\"%s\"}", tid, how);
 }
 
 static void cmd_launch(out_t *o, const char *tid) {
@@ -337,9 +343,8 @@ static void cmd_launch(out_t *o, const char *tid) {
     find_app((uint32_t)big, running);
     if (strcmp(running, tid) != 0) {
       /* Another game is running: the PS5 opens one game at a time. */
-      sceSystemServiceKillApp(big, -1, 0, 0);
-      for (int i = 0; i < 50 && sceSystemServiceGetAppIdOfRunningBigApp() == big; i++)
-        usleep(100000);
+      const char *how;
+      if (close_big_app(o, big, running, &how)) return;
     }
   }
   char *argv[1] = {NULL};

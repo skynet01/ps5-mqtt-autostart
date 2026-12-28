@@ -13,8 +13,8 @@ LDLIBS := -lSceSystemService -lSceUserService
 
 all: $(ELF)
 
-$(ELF): main.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+$(ELF): main.c json_text.h
+	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 	$(STRIP) $@ 2>/dev/null || true
 
 clean:

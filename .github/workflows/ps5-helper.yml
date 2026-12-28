@@ -1,9 +1,9 @@
 name: PS5 helper
 
 # Builds the PS5 helper payload from ps5-helper/ and checks that the copy in
-# add-ons/ps5-mqtt/ is what its source builds to. The build is reproducible
-# for the same compiler; if Debian's clang-18 changes, rebuild it with
-# ps5-helper/build.sh and commit the new file.
+# add-ons/ps5-mqtt/ is what its source builds to; it fails if it isn't. The
+# build is reproducible for the same compiler; if Debian's clang-18 changes,
+# rebuild it with ps5-helper/build.sh and commit the new file.
 
 # yamllint disable-line rule:truthy
 on:
@@ -19,12 +19,19 @@ on:
       - ".github/workflows/ps5-helper.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build and compare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test the name decoder
+        run: |
+          cc -Wall -Wextra -Werror -o /tmp/test_json_text ps5-helper/test_json_text.c
+          /tmp/test_json_text
       - name: Build
         run: |
           cp add-ons/ps5-mqtt/ps5-mqtt-helper.elf /tmp/committed.elf
@@ -33,9 +40,11 @@ jobs:
         run: |
           sha256sum /tmp/committed.elf add-ons/ps5-mqtt/ps5-mqtt-helper.elf
           if ! cmp -s /tmp/committed.elf add-ons/ps5-mqtt/ps5-mqtt-helper.elf; then
-            echo "::warning::add-ons/ps5-mqtt/ps5-mqtt-helper.elf differs from what ps5-helper/ builds to now: rebuild it with ps5-helper/build.sh"
+            echo "::error::add-ons/ps5-mqtt/ps5-mqtt-helper.elf differs from what ps5-helper/ builds to now: rebuild it with ps5-helper/build.sh"
+            exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: ps5-mqtt-helper
           path: add-ons/ps5-mqtt/ps5-mqtt-helper.elf

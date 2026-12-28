@@ -90,12 +90,12 @@ they can't tell which app is running, close a game or open an app by its
 title id. With `apps_helper: true` (under **PS5 Power Settings**), each PS5
 gets three more entities:
 
-| Entity                             | What it does                                                                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sensor.<ps5>_running_app`         | The game or app in front (`none` when nothing runs). Its attributes are its `title_id` and `apps`, every app running with its title id and name. |
-| `button.<ps5>_close_game`          | Closes the game or app in front.                                                                                                                 |
-| `text.<ps5>_open_app`              | Set it to a title id (for example `PPSA01411`) to open that game or app. A game already running is closed first.                                 |
-| `button.<ps5>_refresh_running_app` | Reads the running app again (diagnostic).                                                                                                        |
+| Entity                             | What it does                                                                                                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sensor.<ps5>_running_app`         | The game or app in front (`none` when nothing runs, `unknown` until it is read). Its attributes are its `title_id` and `apps`, every app running with its title id and name. |
+| `button.<ps5>_close_game`          | Closes the game or app in front.                                                                                                                                             |
+| `text.<ps5>_open_app`              | Set it to a title id (for example `PPSA01411`) to open that game or app. A game already running is closed first.                                                             |
+| `button.<ps5>_refresh_running_app` | Reads the running app again (diagnostic).                                                                                                                                    |
 
 They need a jailbroken PS5 with an ELF loader listening on port 9021, as
 elfldr does. When one of them is used, the add-on sends the PS5 a small
@@ -103,6 +103,12 @@ helper payload (built from `ps5-helper/` in this repository), asks it, and the
 helper exits on its own a minute after the last request. The helper answers
 only the add-on: each copy carries a random token the add-on writes into it,
 and refuses requests without it. It listens on port 9095 while it runs.
+
+The sensor updates after each of these commands, and from the add-on's normal
+status checks on firmware that reports the running app there. Other firmware
+doesn't, so a game you open with the controller shows after you press Refresh
+running app. After the PS5 wakes the sensor is `unknown` until one of the two
+says what runs. Nothing is sent to a PS5 that isn't awake; the log says so.
 
 From an automation or script, for example:
 

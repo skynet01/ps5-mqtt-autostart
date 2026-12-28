@@ -67,7 +67,7 @@ async function fakePs5(answer: (command: string) => object) {
   await new Promise((r) => servers.pop()!.close(() => r(null)))
   const loaderPort = await listen((socket) => {
     const chunks: Buffer[] = []
-    socket.on("data", (c) => chunks.push(c))
+    socket.on("data", (c) => chunks.push(c as Buffer))
     socket.on("end", () => {
       const elf = Buffer.concat(chunks)
       received.push(elf)
