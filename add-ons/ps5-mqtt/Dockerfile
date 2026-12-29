@@ -3,8 +3,8 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.24
 # Node.js comes from the official image: Alpine's nodejs package trails Node's
 # security releases. Keep its version equal to package.json's engines.node
 # (ps5-mqtt/server/image checks the built image) and its Alpine release equal
-# to BUILD_FROM's, because the node binary links against that release's musl
-# and libstdc++.
+# to BUILD_FROM's, because the node binary links against that release's musl,
+# libstdc++ and libatomic.
 FROM node:26.15.1-alpine3.24 AS node
 
 FROM debian:bookworm-slim AS reactor-runtime
@@ -53,9 +53,9 @@ RUN /opt/psreactor/launch --version && /opt/psreactor/launch macros show media-m
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 
-RUN apk add --no-cache --virtual .build-dependencies \
-    make gcc g++ linux-headers udev git python3 && \
-    apk add --no-cache libstdc++ && \
+# The shared libraries the node binary needs. libatomic is for amd64 only: the
+# arm64 binary does not link against it.
+RUN apk add --no-cache libstdc++ libatomic && \
     ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 

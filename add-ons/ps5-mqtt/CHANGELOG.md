@@ -7,6 +7,8 @@ number and names the upstream release it is based on.
 
 Based on upstream PS5 MQTT [1.9.14](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.14).
 
+- The add-on image no longer includes compilers, git and Python, so it takes
+  less time and space to install.
 - A message other than `AWAKE` or `STANDBY` on a PS5's `set/power` topic is
   now noted in the log. It was already ignored.
 
