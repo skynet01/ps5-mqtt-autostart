@@ -17,6 +17,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import createDebugger from "debug"
 
+import { openReactorSession, type ReactorSession } from "./reactor-session"
 import type { Device } from "./redux/types"
 
 const execute = promisify(execFile)
@@ -667,6 +668,10 @@ export function createReactorPowerOff(
   }
 }
 
+// Keep the Remote Play session open over a wait after the launch no longer than
+// this, so one connection does everything. Over a longer wait, connect again.
+export const MAX_SESSION_HOLD_MS = 120_000
+
 export function createMinionLauncher(
   reactor: string,
   credentialStoragePath: string,
@@ -677,6 +682,7 @@ export function createMinionLauncher(
 ): Launch {
   return async (device, stillEnabled, current) => {
     const directory = await mkdtemp(path.join(tmpdir(), "ps5-mqtt-autostart-"))
+    let session: ReactorSession | undefined
     try {
       const macro = path.join(directory, "autostart.json")
       const menuMacro = path.join(directory, "autostart-menu.json")
@@ -731,24 +737,25 @@ export function createMinionLauncher(
           return
         }
       }
+      // Reconnects only when the PS5 ended the session.
+      const play = async (name: string, timeoutMs: number) => {
+        if (!session?.isOpen()) {
+          await session?.close()
+          session = undefined
+          session = await openReactorSession(
+            reactor,
+            config,
+            MAX_SESSION_HOLD_MS + 60_000,
+          )
+        }
+        await session.play(name, timeoutMs)
+      }
       const canLaunch = () =>
         stillEnabled() &&
         !shouldSkipForGame(runningGame("", current()), options)
       const opened = await playWithRetries(
         device.name,
-        (route) =>
-          execute(
-            reactor,
-            [
-              "play",
-              route === "direct" ? macro : menuMacro,
-              "--config",
-              config,
-            ],
-            {
-              timeout: 90_000,
-            },
-          ),
+        (route) => play(route === "direct" ? macro : menuMacro, 90_000),
         canLaunch,
       ).catch(async (error: unknown) => {
         const saved = await keepFailureScreenshots(directory, screenshotDir)
@@ -767,6 +774,8 @@ export function createMinionLauncher(
         (options.goToGames ||
           (options.restartIfPortClosed && options.probePort !== undefined))
       ) {
+        if (!options.goToGames || options.verifyMs > MAX_SESSION_HOLD_MS)
+          await session?.close()
         await sleep(options.verifyMs)
         if (!stillEnabled()) return
         const port =
@@ -786,11 +795,16 @@ export function createMinionLauncher(
         )
         if (action === "games") {
           // Reactor's games-menu: PS, down to the Home icon, Cross, Games.
-          await execute(reactor, ["play", "games-menu", "--config", config], {
-            timeout: 60_000,
-          }).catch((error: unknown) => {
-            throw new Error(describeReactorFailure(error))
-          })
+          const goToGames = () => play("games-menu", 60_000)
+          await goToGames()
+            // The app's start can end the session: connect once more.
+            .catch((error: { stderr: string }) => {
+              if (!retryableSessionFailure(error.stderr)) throw error
+              return goToGames()
+            })
+            .catch((error: unknown) => {
+              throw new Error(describeReactorFailure(error))
+            })
           debug("Went to the Games tab on %s", device.name)
         } else if (action === "restart") {
           if (!restartBudget.take()) {
@@ -804,6 +818,7 @@ export function createMinionLauncher(
             options.probePort,
             device.name,
           )
+          await session?.close()
           await execute(reactor, ["power", "restart", "--config", config], {
             timeout: 120_000,
           }).catch((error: unknown) => {
@@ -812,6 +827,7 @@ export function createMinionLauncher(
         }
       }
     } finally {
+      await session?.close()
       await rm(directory, { recursive: true, force: true })
     }
   }

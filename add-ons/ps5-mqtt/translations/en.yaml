@@ -24,8 +24,9 @@ configuration:
         description: >-
           Adds a Running app sensor, a Close game button and an Open app text
           (a title id such as PPSA01411) to each PS5. They need a jailbroken
-          PS5 with an ELF loader on port 9021: the add-on sends it a small
-          helper when needed, which exits again after a minute.
+          PS5 running Payload Manager (WebKit Autoloader starts it) or an ELF
+          loader on port 9021. The add-on sends it a small helper when needed,
+          which exits again after a minute. Nothing is installed on the PS5.
       login_passcode:
         name: Login passcode (optional)
         description: The PS5 profile's sign-in passcode, if it has one.

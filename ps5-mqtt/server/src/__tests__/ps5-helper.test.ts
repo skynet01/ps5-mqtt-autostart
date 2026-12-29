@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "@jest/globals"
+import * as http from "http"
 import * as net from "net"
 
 import {
@@ -75,7 +76,68 @@ async function fakePs5(answer: (command: string) => object) {
       void startHelper(elf.subarray(at, at + 32).toString("latin1"))
     })
   })
-  return { loaderPort, helperPort, received, commands }
+  return { loaderPort, helperPort, received, commands, startHelper }
+}
+
+// A port nothing listens on.
+async function closedPort() {
+  const port = await listen(() => undefined)
+  await new Promise((r) => servers.pop()!.close(() => r(null)))
+  return port
+}
+
+// A pretend Payload Manager: keeps an uploaded file, hands it to `launch`, and
+// answers like 0.6.6. `answers` replaces the answer of a path.
+async function fakeManager(
+  launch: (elf: Buffer) => void,
+  answers: Record<string, [number, object]> = {},
+) {
+  const calls: string[] = []
+  const files = new Map<string, Buffer>()
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on("data", (c) => chunks.push(c as Buffer))
+    req.on("end", () => {
+      const url = new URL(req.url!, "http://ps5")
+      calls.push(`${req.method} ${url.pathname}`)
+      const reply = (status: number, body: object | string) => {
+        res.statusCode = status
+        res.end(typeof body === "string" ? body : JSON.stringify(body))
+      }
+      if (req.method === "POST" && req.headers["x-pldmgr-request"] !== "1")
+        return reply(403, "Mutation origin or request marker rejected")
+      const slot = url.searchParams.get("slot") ?? ""
+      if (answers[url.pathname]) return reply(...answers[url.pathname])
+      switch (url.pathname) {
+        case "/api/v1/info":
+          return reply(200, { ok: true, version: "0.6.6", enabled: true })
+        case "/manage:upload": {
+          const name = url.searchParams.get("filename")!
+          files.set(
+            `local/${name.replace(/\.elf$/, "")}`,
+            Buffer.concat(chunks),
+          )
+          return reply(200, "OK")
+        }
+        case "/api/v1/launch":
+          if (!files.has(slot))
+            return reply(404, {
+              ok: false,
+              message: "Payload is not installed",
+            })
+          launch(files.get(slot)!)
+          return reply(200, { ok: true, slot })
+        case "/manage:delete":
+          return files.delete(slot) ? reply(200, "OK") : reply(500, "Failed")
+        default:
+          return reply(404, { ok: false, message: "Unknown endpoint" })
+      }
+    })
+  })
+  servers.push(server)
+  await new Promise((r) => server.listen(0, "127.0.0.1", () => r(null)))
+  const { port } = server.address() as net.AddressInfo
+  return { port, calls, files }
 }
 
 describe("PS5 helper", () => {
@@ -180,16 +242,105 @@ describe("PS5 helper", () => {
     )
   })
 
-  it("says so when the console has no ELF loader", async () => {
-    const closed = await listen(() => undefined)
-    await new Promise((r) => servers.pop()!.close(() => r(null)))
+  it("says so when the console has no ELF loader and no Payload Manager", async () => {
+    const closed = await closedPort()
     const helper = createPs5Helper({
       elf: ELF,
       token: TOKEN,
       helperPort: closed,
       loaderPort: closed,
+      managerPort: closed,
     })
-    await expect(helper.list("127.0.0.1")).rejects.toThrow("ELF loader")
+    await expect(helper.list("127.0.0.1")).rejects.toThrow(
+      /neither the PS5's ELF loader .* nor Payload Manager .* took the helper/,
+    )
+  })
+
+  it("goes through Payload Manager when the ELF loader refuses, and leaves no file there", async () => {
+    const ps5 = await fakePs5(() => ({ ok: true, running: null, apps: [] }))
+    const manager = await fakeManager((elf) => {
+      const at = elf.indexOf(TOKEN_MARKER) + TOKEN_MARKER.length
+      void ps5.startHelper(elf.subarray(at, at + 32).toString("latin1"))
+    })
+    const helper = createPs5Helper({
+      elf: ELF,
+      token: TOKEN,
+      helperPort: ps5.helperPort,
+      loaderPort: await closedPort(),
+      managerPort: manager.port,
+    })
+    expect(await helper.list("127.0.0.1")).toMatchObject({ ok: true })
+    await helper.close("127.0.0.1")
+    expect(manager.calls).toEqual([
+      "GET /api/v1/info",
+      "POST /manage:upload",
+      "POST /api/v1/launch",
+      "POST /manage:delete",
+    ])
+    expect(manager.files.size).toBe(0)
+    expect(ps5.commands).toEqual(["list", "close"])
+  })
+
+  it("leaves Payload Manager alone when the ELF loader takes the helper", async () => {
+    const ps5 = await fakePs5(() => ({ ok: true, running: null, apps: [] }))
+    const manager = await fakeManager(() => undefined)
+    const helper = createPs5Helper({
+      elf: ELF,
+      token: TOKEN,
+      helperPort: ps5.helperPort,
+      loaderPort: ps5.loaderPort,
+      managerPort: manager.port,
+    })
+    await helper.list("127.0.0.1")
+    expect(manager.calls).toEqual([])
+  })
+
+  it("uploads nothing when Payload Manager's API is off or missing", async () => {
+    for (const [answer, message] of [
+      [[200, { ok: true, enabled: false }], "Payload API is off"],
+      [[404, { ok: false, message: "Not Found" }], "Not Found"],
+    ] as [[number, object], string][]) {
+      const manager = await fakeManager(() => undefined, {
+        "/api/v1/info": answer,
+      })
+      const closed = await closedPort()
+      const helper = createPs5Helper({
+        elf: ELF,
+        token: TOKEN,
+        helperPort: closed,
+        loaderPort: closed,
+        managerPort: manager.port,
+      })
+      await expect(helper.list("127.0.0.1")).rejects.toThrow(message)
+      expect(manager.calls).toEqual(["GET /api/v1/info"])
+    }
+  })
+
+  it("deletes the upload when Payload Manager can't start it or the PS5 goes to rest mode", async () => {
+    const manager = await fakeManager(() => undefined, {
+      "/api/v1/launch": [500, { ok: false, message: "Launch failed" }],
+    })
+    const closed = await closedPort()
+    const helper = createPs5Helper({
+      elf: ELF,
+      token: TOKEN,
+      helperPort: closed,
+      loaderPort: closed,
+      managerPort: manager.port,
+    })
+    await expect(helper.list("127.0.0.1")).rejects.toThrow("Launch failed")
+    expect(manager.calls).toContain("POST /manage:delete")
+    expect(manager.files.size).toBe(0)
+
+    manager.calls.length = 0
+    await expect(
+      helper.list("127.0.0.1", () => {
+        if (manager.calls.includes("POST /manage:upload"))
+          throw new Error("not awake")
+      }),
+    ).rejects.toThrow(/^not awake$/)
+    expect(manager.calls).not.toContain("POST /api/v1/launch")
+    expect(manager.files.size).toBe(0)
   })
 
   it("shows the running app and only real apps", () => {

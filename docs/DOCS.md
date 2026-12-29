@@ -29,7 +29,9 @@ that the console is awake, that no game is running and that the probe port is
 closed. If all three pass, it uses the console's existing Remote Play
 registration to open the chosen home tab and find the tile by name. The game or
 app needs to be installed on the console. A Remote Play session can interrupt a
-controller signed in to the same profile. The add-on includes
+controller signed in to the same profile. The add-on connects once: with
+`go_to_games` it stays connected until that is done, unless `verify_seconds` is
+over 120. The add-on includes
 [Reactor 0.1.0](https://gitlab.com/psreactor/core/-/tree/v0.1.0) for this step.
 
 Set what opens under the add-on's **autostart** options:
@@ -97,10 +99,20 @@ Settings**), each PS5 gets four more entities:
 | `text.<ps5>_open_app`              | Set it to a title id (for example `PPSA01411`) to open that game or app. A game already running is closed first.                                                                |
 | `button.<ps5>_refresh_running_app` | Reads the running app again (diagnostic).                                                                                                                                       |
 
-They need a jailbroken PS5 with an ELF loader listening on port 9021, as
-elfldr does. When one of them is used, the add-on sends the PS5 a small
-helper payload (built from `ps5-helper/` in this repository), asks it, and the
-helper exits on its own a minute after the last request. The helper answers
+They need a jailbroken PS5, and one of these running on it:
+
+- [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) 0.6.5 or
+  newer with its Payload API setting on, which is the default. WebKit
+  Autoloader starts it unless you use an `autoload.txt`; then add `pldmgr.elf`
+  to that list.
+- An ELF loader that takes payloads from the network on port 9021, such as
+  elfldr. The one WebKit Autoloader starts takes them only from the PS5 itself.
+
+You don't need to install anything else. When one of the entities is used, the
+add-on sends the PS5 a small helper payload (built from `ps5-helper/` in this
+repository) and asks it. It tries port 9021 first, then Payload Manager, where
+it deletes the uploaded file right after starting it. The helper runs in memory
+and exits on its own a minute after the last request. The helper answers
 only the add-on: each copy carries a random token, made when the add-on starts,
 and refuses requests without it. It listens on port 9095 while it runs.
 

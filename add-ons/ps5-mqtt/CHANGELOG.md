@@ -3,17 +3,20 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
-## 1.10.0-autoloader - 2026-12-27
+## 1.10.0-autoloader - 2026-12-29
 
 Based on upstream PS5 MQTT [1.9.13](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.13).
 
 - Running app, Close game and Open app for jailbroken PS5s (`apps_helper`,
   off by default): a Running app sensor with the running apps as attributes,
   a Close game button and an Open app text that takes a title id. The add-on
-  sends the PS5 a small helper payload through its ELF loader (port 9021) when
-  they are used; the helper exits a minute after its last request and only
-  answers requests with the token the add-on gave it. Its source is in
-  `ps5-helper/`. Thanks to @bornaradusin.
+  sends the PS5 a small helper payload when they are used, through its ELF
+  loader (port 9021) or through Payload Manager, which WebKit Autoloader
+  starts. Nothing stays on the PS5: the helper exits a minute after its last
+  request. It only answers requests with the token the add-on gave it. Its
+  source is in `ps5-helper/`. Thanks to @bornaradusin.
+- Autostart uses one Remote Play connection from the launch to the Games tab.
+  It used to connect twice, and the PS5 showed a notification each time.
 - With `power_off: Turn off`, a Rest mode button per PS5 puts it in rest mode
   instead of shutting it down.
 
