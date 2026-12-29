@@ -747,6 +747,7 @@ export function createMinionLauncher(
             config,
             MAX_SESSION_HOLD_MS + 60_000,
           )
+          debug("Connected to %s over Remote Play", device.name)
         }
         await session.play(name, timeoutMs)
       }
