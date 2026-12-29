@@ -10,7 +10,7 @@ cd ps5-mqtt/server
 rm -rf .packaged
 PREPARE_ONLY=1 SKIP_BUILD=1 yarn package
 rm -rf "$root/add-ons/ps5-mqtt/app"
-cp -R .packaged "$root/add-ons/ps5-mqtt/app"
+cp -R .packaged/app "$root/add-ons/ps5-mqtt/app"
 rm -rf .packaged
 cp "$root/docs/DOCS.md" "$root/add-ons/ps5-mqtt/DOCS.md"
 echo "add-ons/ps5-mqtt/app and DOCS.md refreshed"

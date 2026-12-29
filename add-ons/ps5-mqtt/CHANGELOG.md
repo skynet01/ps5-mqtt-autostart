@@ -3,6 +3,13 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
+## 1.10.1-autoloader - 2026-12-29
+
+Based on upstream PS5 MQTT [1.9.14](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.14).
+
+- A message other than `AWAKE` or `STANDBY` on a PS5's `set/power` topic is
+  now noted in the log. It was already ignored.
+
 ## 1.10.0-autoloader - 2026-12-29
 
 Based on upstream PS5 MQTT [1.9.13](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.13).

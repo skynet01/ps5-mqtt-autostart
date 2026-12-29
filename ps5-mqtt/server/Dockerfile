@@ -2,7 +2,7 @@
 #
 # Unlike the Home Assistant add-on image (see add-ons/common/Dockerfile) this
 # image is built on the official Node.js Alpine image and does not bundle the
-# Home Assistant specific tooling (bashio, python3, git, build toolchain, ...).
+# Home Assistant specific tooling (bashio, ...).
 #
 # The build context is the server workspace (ps5-mqtt/server). The ready-to-ship
 # application tree is produced by `yarn package` into `.packaged/` and is copied
@@ -22,11 +22,13 @@ RUN apk add --no-cache tini
 
 RUN mkdir -p ~/.config/playactor
 
-# Copy the packaged application tree (.packaged/... -> /app/ps5-mqtt/...).
-COPY .packaged/ /app/ps5-mqtt/
+# The server's dependencies, installed from yarn.lock by `yarn package`. Do not
+# run `npm install` here: npm does not read yarn.lock. ADD unpacks the tar and,
+# without --chown, keeps the user id of whoever packaged it.
+ADD --chown=0:0 .packaged/node_modules.tar /app/ps5-mqtt/server/
 
-RUN cd /app/ps5-mqtt/server && \
-    npm install --omit=dev --omit=optional
+# Copy the packaged application tree (.packaged/app/... -> /app/ps5-mqtt/...).
+COPY .packaged/app/ /app/ps5-mqtt/
 
 # playactor is invoked as a CLI binary (via shell) by the redux sagas. It's
 # already a dependency, so just put its local bin on PATH instead of

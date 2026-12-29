@@ -49,7 +49,7 @@ export type ChangePowerModeAction = {
   type: "CHANGE_POWER_MODE"
   payload: {
     device: Device
-    mode: SwitchStatus
+    mode: Ps5Status
     // Rest mode even when power_off is "Turn off" (the Rest mode button).
     restMode?: boolean
   }

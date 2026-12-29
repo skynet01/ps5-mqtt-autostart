@@ -346,11 +346,13 @@ export async function run() {
           store.dispatch(setPowerMode(device, "STANDBY", true))
           return
         }
-        if (
-          device !== undefined &&
-          deviceProperty === "power" &&
-          (data === "AWAKE" || data === "STANDBY")
-        ) {
+        if (device !== undefined && deviceProperty === "power") {
+          // Any power command stops the polling, and only a wake or a standby
+          // starts it again.
+          if (data !== "AWAKE" && data !== "STANDBY") {
+            debugMqtt(`Ignored ${topic}: send AWAKE or STANDBY`)
+            return
+          }
           if (data === "AWAKE") boostChecks(`wake command for ${device.name}`)
           store.dispatch(setPowerMode(device, data))
         }

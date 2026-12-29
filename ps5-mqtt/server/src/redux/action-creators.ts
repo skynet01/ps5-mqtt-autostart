@@ -3,7 +3,7 @@ import type {
   Device,
   DiscoverDevicesAction,
   UpdateHomeAssistantAction,
-  SwitchStatus,
+  Ps5Status,
   ChangePowerModeAction,
   BoostDeviceChecksAction,
   PollDevicesAction,
@@ -37,7 +37,7 @@ const addDevice = (device: Device): AddDeviceAction => ({
 
 const setPowerMode = (
   device,
-  onState: SwitchStatus,
+  onState: Ps5Status,
   restMode?: boolean,
 ): ChangePowerModeAction => ({
   type: "CHANGE_POWER_MODE",
