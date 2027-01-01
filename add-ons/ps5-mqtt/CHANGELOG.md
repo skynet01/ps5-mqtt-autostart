@@ -3,9 +3,9 @@
 Versions of this fork end in `-autoloader`. Each release bumps the patch
 number and names the upstream release it is based on.
 
-## 1.10.1-autoloader - 2026-12-29
+## 1.10.1-autoloader - 2027-01-01
 
-Based on upstream PS5 MQTT [1.9.14](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.14).
+Based on upstream PS5 MQTT [1.9.15](https://github.com/FunkeyFlo/ps5-mqtt/releases/tag/v1.9.15).
 
 - The add-on image no longer includes compilers, git and Python, so it takes
   less time and space to install.
